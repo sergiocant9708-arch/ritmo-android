@@ -419,6 +419,12 @@ class DownloadService : Service() {
             addOption("--audio-quality", formatQuality)
             if (includeMetadata) {
                 addOption("--embed-metadata")
+                // Keep real album when available (e.g. YouTube Music), otherwise fall back
+                // to the song's own title so Android MediaStore doesn't group unrelated songs
+                // under the parent folder name "Ritmo" and mix up their cover art.
+                addOption("--parse-metadata", "%(album,title)s:%(meta_album)s")
+                addOption("--parse-metadata", "%(artist,uploader,channel)s:%(meta_artist)s")
+                addOption("--parse-metadata", "%(release_year,upload_date)s:%(meta_date)s")
             }
             if (embedThumbnail) {
                 addOption("--embed-thumbnail")

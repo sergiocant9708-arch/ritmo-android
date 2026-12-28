@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de release (ej. v1.2.0)'
+        description: 'Tag de release (ej. v1.2.1)'
         required: false
-        default: 'v1.2.0'
+        default: 'v1.2.1'
 
 permissions:
   contents: write
@@ -88,26 +88,20 @@ jobs:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           cat <<'EOF' > /tmp/release-notes.md
-          Actualización **Ritmo v1.2.0** con **descargas reales en segundo plano** y **clave de firma permanente** (para que todas las próximas actualizaciones se instalen encima sin desinstalar).
+          Actualización **Ritmo v1.2.1** — **corrige el error de carátulas repetidas** en reproductores Android.
 
-          ### Novedades en v1.2.0
-          - **Descargas en segundo plano (`Foreground Service` + `WakeLock`):** puedes cambiar de app o apagar la pantalla y Ritmo sigue descargando sin cortarse.
-          - **Notificación en vivo** con barra de progreso y botón **Cancelar** (y notificación al terminar).
-          - **Clave de firma permanente:** a partir de esta versión, todas las futuras actualizaciones (`v1.2.1`, `v1.3.0`, etc.) se instalan **directamente encima sin desinstalar**.
+          ### Qué se corrigió
+          - Cuando un video de YouTube no traía etiqueta de álbum, Android le asignaba el nombre de la carpeta (**`Ritmo`**) como álbum a todas las canciones y les mostraba la misma carátula a varias canciones distintas.
+          - Ahora **Ritmo** guarda un **álbum único por canción** (mantiene el álbum real en YouTube Music; en videos normales usa el título de la canción) tanto en los metadatos internos del archivo (`--parse-metadata`) como en `MediaStore`.
+          - También completa `artist` (`uploader`/`channel`) y fecha (`release_year`/`upload_date`) cuando faltan.
+
+          ### Cómo actualizar
+          - **Se instala directamente encima de `v1.2.0` sin desinstalar** (misma clave de firma permanente).
+          - Las canciones nuevas ya aparecerán cada una con su propia carátula. *(Las que descargaste antes con álbum «Ritmo» necesitarán volver a descargarse o editarles el campo «Álbum».)*
 
           ### ¿Cuál APK descargar?
           - **`app-arm64-v8a-release.apk`** — Para la mayoría de celulares Android modernos (64 bits).
           - **`app-armeabi-v7a-release.apk`** — Para celulares Android antiguos (32 bits).
-
-          ### Nota importante para actualizar
-          - Si vienes de **v1.0.0 o v1.1.0** (firmadas con clave debug temporal), desinstala esa versión **solo esta última vez** e instala **v1.2.0**. Tus canciones en **Música/Ritmo** no se borran.
-          - En Xiaomi/Samsung/Huawei, si el sistema aun así pausa descargas largas, pon Ritmo en **Batería → Sin restricciones**.
-
-          ### También incluye
-          - **Sin límite de uso:** sin límites diarios, contadores ni cuentas.
-          - **Hasta 30 canciones por lote:** pega varios enlaces o playlists de YouTube / YouTube Music.
-          - Formatos: `MP3 320 kbps`, `MP3 192 kbps` y `M4A original`.
-          - Botón **«Actualizar»** integrado para `yt-dlp`.
           EOF
           gh release create "$RELEASE_TAG" \
             app/build/outputs/apk/release/app-arm64-v8a-release.apk \

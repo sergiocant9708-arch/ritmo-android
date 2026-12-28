@@ -3,6 +3,7 @@ package com.ritmo.musicdownloader
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -38,11 +39,23 @@ object MediaPublisher {
         }
 
         val cleanName = sanitizeFileName(sourceFile.name)
+        val fallbackTitle = sourceFile.nameWithoutExtension
+        val (metaTitle, metaArtist, metaAlbum) = readAudioTags(sourceFile)
+        val resolvedTitle = metaTitle?.takeIf { it.isNotBlank() && !it.equals("NA", true) } ?: fallbackTitle
+        val resolvedAlbum = metaAlbum?.takeIf {
+            it.isNotBlank() && !it.equals(SUBFOLDER, true) && !it.equals("NA", true)
+        } ?: resolvedTitle
+        val resolvedArtist = metaArtist?.takeIf { it.isNotBlank() && !it.equals("NA", true) }
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, cleanName)
+                put(MediaStore.Audio.Media.TITLE, resolvedTitle)
+                put(MediaStore.Audio.Media.ALBUM, resolvedAlbum)
+                if (resolvedArtist != null) {
+                    put(MediaStore.Audio.Media.ARTIST, resolvedArtist)
+                }
                 put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
                 put(MediaStore.Audio.Media.RELATIVE_PATH, RELATIVE_MUSIC_PATH)
                 put(MediaStore.Audio.Media.IS_MUSIC, 1)
@@ -62,6 +75,11 @@ object MediaPublisher {
 
                 values.clear()
                 values.put(MediaStore.Audio.Media.IS_PENDING, 0)
+                values.put(MediaStore.Audio.Media.ALBUM, resolvedAlbum)
+                values.put(MediaStore.Audio.Media.TITLE, resolvedTitle)
+                if (resolvedArtist != null) {
+                    values.put(MediaStore.Audio.Media.ARTIST, resolvedArtist)
+                }
                 resolver.update(uri, values, null, null)
             } catch (e: Exception) {
                 resolver.delete(uri, null, null)
@@ -69,7 +87,7 @@ object MediaPublisher {
             }
 
             SavedTrack(
-                title = sourceFile.nameWithoutExtension,
+                title = resolvedTitle,
                 fileName = cleanName,
                 mimeType = mimeType,
                 sizeBytes = sourceFile.length(),
@@ -190,6 +208,22 @@ object MediaPublisher {
             emptyList()
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    private fun readAudioTags(file: File): Triple<String?, String?, String?> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            Triple(
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+            )
+        } catch (_: Exception) {
+            Triple(null, null, null)
+        } finally {
+            runCatching { retriever.release() }
         }
     }
 
