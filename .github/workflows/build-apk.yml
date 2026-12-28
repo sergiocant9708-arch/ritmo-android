@@ -58,17 +58,23 @@ jobs:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           cat <<'EOF' > /tmp/release-notes.md
-          Primera versión de **Ritmo**, app Android personal para descargar música (**MP3 320 / 192 kbps** o **M4A original**) 100% en tu celular.
+          Actualización **Ritmo** con descargas por lote y playlists de hasta **30 canciones**, y **sin límite de uso** (sin límites diarios, contadores ni cuentas).
+
+          ### Novedades
+          - Pega **hasta 30 enlaces** (uno por línea) o comparte canciones seguidas desde YouTube / YouTube Music para armar tu cola.
+          - Soporte para **playlists de YouTube / YouTube Music** (máx. 30 canciones por lote).
+          - Progreso en vivo por canción y guardado progresivo: si cancelas o falla una canción, las que ya terminaron se conservan en **Música/Ritmo**.
+          - Reintentos y pausas cortas entre canciones para evitar bloqueos temporales de YouTube.
+          - **Sin límite de uso** dentro de la app.
 
           ### ¿Cuál APK descargar?
           - **`app-arm64-v8a-debug.apk`** — Para la mayoría de celulares Android modernos (64 bits).
           - **`app-armeabi-v7a-debug.apk`** — Para celulares Android antiguos (32 bits).
 
-          ### Cómo instalar
-          1. Descarga el APK en tu Android.
+          ### Cómo instalar o actualizar
+          1. Descarga el APK en tu Android (si ya tienes v1.0.0 y Android avisa conflicto de firma, desinstala v1.0.0 primero; tus canciones en **Música/Ritmo** no se borran).
           2. Ábrelo y acepta **«Instalar apps desconocidas»** cuando lo pida.
-          3. Pega un enlace de YouTube / YouTube Music o usa **Compartir → Ritmo**.
-          4. Las canciones se guardan en **Música/Ritmo**.
+          3. Pega tus enlaces o una playlist, o usa **Compartir → Ritmo**.
           EOF
           gh release create "$RELEASE_TAG" \
             app/build/outputs/apk/debug/app-arm64-v8a-debug.apk \

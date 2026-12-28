@@ -17,7 +17,9 @@ Ve a la sección **[Releases](https://github.com/sergiocant9708-arch/ritmo-andro
 3. Abre **Ritmo**, pega un enlace o usa **Compartir → Ritmo** desde YouTube / YouTube Music.
 
 ## Características
-- Interfaz oscura en español con progreso en tiempo real y botón **Cancelar**.
+- **Sin límite de uso:** sin límites diarios, suscripciones ni cuentas (puedes descargar todos los lotes que quieras).
+- **Hasta 30 canciones por lote:** pega varios enlaces (uno por línea) o una **playlist** de YouTube / YouTube Music.
+- Interfaz oscura en español con progreso en tiempo real por canción y botón **Cancelar** (conservando las canciones que ya terminaron).
 - Formatos: `MP3 320 kbps`, `MP3 192 kbps` y `M4A original`.
 - Incrustación opcional de carátula y metadatos (con reintento automático sin carátula si un video da error).
 - Guardado automático en `Música/Ritmo` mediante `MediaStore` (compatible con Android 7.0 a 15).

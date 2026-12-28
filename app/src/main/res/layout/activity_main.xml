@@ -107,18 +107,21 @@
                     android:id="@+id/etUrl"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:imeOptions="actionDone"
-                    android:inputType="textUri"
-                    android:maxLines="2"
+                    android:gravity="top|start"
+                    android:inputType="textMultiLine|textUri"
+                    android:maxLines="6"
+                    android:minLines="2"
+                    android:scrollbars="vertical"
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_muted"
-                    android:textSize="14sp" />
+                    android:textSize="13sp" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
@@ -152,6 +155,16 @@
                     android:textSize="13sp"
                     app:cornerRadius="12dp"
                     app:strokeColor="@color/stroke_subtle" />
+
+                <TextView
+                    android:id="@+id/tvLinkCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:text="0 / 30"
+                    android:textColor="@color/text_muted"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <TextView
@@ -196,10 +209,20 @@
             </com.google.android.material.chip.ChipGroup>
 
             <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchMetadata"
+                android:id="@+id/switchPlaylist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:checked="false"
+                android:text="@string/opt_playlist"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchMetadata"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:checked="true"
                 android:text="@string/opt_metadata"
                 android:textColor="@color/text_primary"
