@@ -717,7 +717,7 @@ class DownloadService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (isError) "Ritmo · Error en la descarga" else "Ritmo · Descarga completada"
+        val title = if (isError) "Ritmo · Error en la descarga" else "Ritmo · 🎁 Descarga completada"
         val notification = NotificationCompat.Builder(this, CHANNEL_DONE_ID)
             .setSmallIcon(R.drawable.ic_music_note)
             .setContentTitle(title)

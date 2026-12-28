@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity() {
 
         setupRecyclerView()
         setupBottomNav()
+        setupSnowToggle()
         setupActions()
         observeDownloadService()
         requestNeededPermissions()
@@ -140,6 +141,25 @@ class MainActivity : AppCompatActivity() {
                 }
                 else -> false
             }
+        }
+    }
+
+    private fun setupSnowToggle() {
+        val prefs = getSharedPreferences("ritmo_prefs", Context.MODE_PRIVATE)
+        var snowOn = prefs.getBoolean("snow_enabled", true)
+        binding.snowfallView.setSnowEnabled(snowOn)
+        binding.btnToggleSnow.alpha = if (snowOn) 1f else 0.45f
+
+        binding.btnToggleSnow.setOnClickListener {
+            snowOn = !snowOn
+            prefs.edit().putBoolean("snow_enabled", snowOn).apply()
+            binding.snowfallView.setSnowEnabled(snowOn)
+            binding.btnToggleSnow.alpha = if (snowOn) 1f else 0.45f
+            Toast.makeText(
+                this,
+                if (snowOn) "❄️ Nieve activada" else "Nieve desactivada",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -226,7 +246,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvLinkCount.text = "$displayCount / $MAX_BATCH_SIZE"
         val colorRes = when {
             count > MAX_BATCH_SIZE -> R.color.warning_amber
-            count > 0 -> R.color.accent_bright
+            count > 0 -> R.color.gold
             else -> R.color.text_muted
         }
         binding.tvLinkCount.setTextColor(ContextCompat.getColor(this, colorRes))
@@ -541,8 +561,8 @@ class MainActivity : AppCompatActivity() {
             } else {
                 badge.isVisible = true
                 badge.number = tracks.size
-                badge.backgroundColor = ContextCompat.getColor(this@MainActivity, R.color.accent)
-                badge.badgeTextColor = ContextCompat.getColor(this@MainActivity, R.color.on_accent)
+                badge.backgroundColor = ContextCompat.getColor(this@MainActivity, R.color.ruby)
+                badge.badgeTextColor = ContextCompat.getColor(this@MainActivity, R.color.on_ruby)
             }
 
             applySearchFilter()

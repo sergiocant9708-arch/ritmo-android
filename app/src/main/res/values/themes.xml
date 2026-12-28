@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Ritmo" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@color/on_accent</item>
+        <item name="colorPrimary">@color/gold</item>
+        <item name="colorOnPrimary">@color/bg_canvas</item>
         <item name="colorSecondary">@color/accent</item>
-        <item name="colorSecondaryContainer">@color/accent_soft</item>
-        <item name="colorOnSecondaryContainer">@color/accent</item>
+        <item name="colorSecondaryContainer">@color/ruby_soft</item>
+        <item name="colorOnSecondaryContainer">@color/gold</item>
         <item name="colorSurface">@color/bg_surface</item>
         <item name="colorSurfaceVariant">@color/bg_surface_elevated</item>
         <item name="colorOnSurface">@color/text_primary</item>
@@ -27,7 +27,7 @@
     </style>
 
     <style name="Ritmo.NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
-        <item name="android:color">@color/accent_soft</item>
+        <item name="android:color">@color/ruby_soft</item>
         <item name="android:width">64dp</item>
         <item name="android:height">32dp</item>
     </style>

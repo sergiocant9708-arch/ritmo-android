@@ -1,31 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_canvas">#09090B</color>
-    <color name="bg_nav">#0E0E12</color>
-    <color name="bg_surface">#131317</color>
-    <color name="bg_surface_elevated">#1C1C23</color>
-    <color name="bg_input">#0D0D11</color>
-    <color name="stroke_subtle">#23232A</color>
-    <color name="divider">#1D1D24</color>
+    <!-- Noche de Navidad: deep midnight pine + champagne gold + velvety ruby -->
+    <color name="bg_canvas">#070C0A</color>
+    <color name="bg_nav">#0A120F</color>
+    <color name="bg_surface">#101A16</color>
+    <color name="bg_surface_elevated">#182721</color>
+    <color name="bg_input">#0B1310</color>
+    <color name="stroke_subtle">#23372E</color>
+    <color name="stroke_gold">#4A3B1B</color>
+    <color name="divider">#1B2A24</color>
 
+    <!-- Emerald pine accent (success, switches, secondary highlights) -->
     <color name="accent">#22C55E</color>
-    <color name="accent_bright">#34D399</color>
-    <color name="accent_dark">#16A34A</color>
-    <color name="accent_soft">#13271C</color>
-    <color name="accent_stroke">#214D34</color>
+    <color name="accent_bright">#4ADE80</color>
+    <color name="accent_dark">#15803D</color>
+    <color name="accent_soft">#12291D</color>
+    <color name="accent_stroke">#225438</color>
     <color name="on_accent">#041E0E</color>
 
-    <color name="text_primary">#F4F4F5</color>
-    <color name="text_secondary">#A1A1AA</color>
-    <color name="text_muted">#71717A</color>
+    <!-- Festive ruby / cranberry CTA -->
+    <color name="ruby">#E11D48</color>
+    <color name="ruby_dark">#BE123C</color>
+    <color name="ruby_soft">#2D1219</color>
+    <color name="ruby_stroke">#5C2230</color>
+    <color name="on_ruby">#FFF7F8</color>
 
-    <color name="error_red">#F87171</color>
-    <color name="error_bg">#281416</color>
-    <color name="error_stroke">#4F2024</color>
+    <!-- Warm champagne gold -->
+    <color name="gold">#F5C451</color>
+    <color name="gold_soft">#292111</color>
+    <color name="gold_stroke">#5C481E</color>
 
-    <color name="warning_amber">#FBBF24</color>
-    <color name="warning_bg">#2A210F</color>
-    <color name="warning_stroke">#523E17</color>
+    <!-- Crisp snow typography -->
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#B1C2BA</color>
+    <color name="text_muted">#748B81</color>
 
-    <color name="launcher_bg">#09090B</color>
+    <color name="error_red">#FCA5A5</color>
+    <color name="error_bg">#2C1317</color>
+    <color name="error_stroke">#5C212A</color>
+
+    <color name="warning_amber">#FCD34D</color>
+    <color name="warning_bg">#292110</color>
+    <color name="warning_stroke">#59451C</color>
+
+    <color name="launcher_bg">#0C1712</color>
 </resources>
