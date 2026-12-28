@@ -11,8 +11,28 @@ android {
         applicationId = "com.ritmo.musicdownloader"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
+    }
+
+    val keystorePath = System.getenv("RITMO_KEYSTORE_FILE")
+    val keystorePassword = System.getenv("RITMO_KEYSTORE_PASSWORD")
+    val keyAliasValue = System.getenv("RITMO_KEY_ALIAS")
+    val keyPasswordValue = System.getenv("RITMO_KEY_PASSWORD")
+    val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
+        !keystorePassword.isNullOrBlank() &&
+        !keyAliasValue.isNullOrBlank() &&
+        !keyPasswordValue.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
     }
 
     splits {
@@ -31,6 +51,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             applicationIdSuffix = ""

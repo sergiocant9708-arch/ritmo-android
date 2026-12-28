@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de release (ej. v1.0.0)'
+        description: 'Tag de release (ej. v1.2.0)'
         required: false
-        default: 'v1.0.0'
+        default: 'v1.2.0'
 
 permissions:
   contents: write
@@ -42,14 +42,44 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: Build debug APKs
-        run: gradle assembleDebug --no-daemon
+      - name: Decode persistent signing keystore
+        env:
+          RITMO_KEYSTORE_BASE64: ${{ secrets.RITMO_KEYSTORE_BASE64 }}
+          RITMO_KEYSTORE_PASSWORD: ${{ secrets.RITMO_KEYSTORE_PASSWORD }}
+          RITMO_KEY_ALIAS: ${{ secrets.RITMO_KEY_ALIAS }}
+          RITMO_KEY_PASSWORD: ${{ secrets.RITMO_KEY_PASSWORD }}
+        run: |
+          if [ -z "$RITMO_KEYSTORE_BASE64" ] || [ -z "$RITMO_KEYSTORE_PASSWORD" ] || [ -z "$RITMO_KEY_ALIAS" ] || [ -z "$RITMO_KEY_PASSWORD" ]; then
+            echo "ERROR: Missing signing secrets (RITMO_KEYSTORE_*)." >&2
+            exit 1
+          fi
+          echo "$RITMO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ritmo-release.jks"
+          echo "RITMO_KEYSTORE_FILE=$RUNNER_TEMP/ritmo-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APKs
+        env:
+          RITMO_KEYSTORE_PASSWORD: ${{ secrets.RITMO_KEYSTORE_PASSWORD }}
+          RITMO_KEY_ALIAS: ${{ secrets.RITMO_KEY_ALIAS }}
+          RITMO_KEY_PASSWORD: ${{ secrets.RITMO_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Verify APK signatures
+        run: |
+          APKSIGNER="${ANDROID_HOME}/build-tools/35.0.0/apksigner"
+          for apk in app/build/outputs/apk/release/*.apk; do
+            echo "Verifying $apk"
+            "$APKSIGNER" verify --print-certs "$apk"
+          done
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ritmo-release.jks"
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ritmo-apks
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
@@ -58,30 +88,33 @@ jobs:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           cat <<'EOF' > /tmp/release-notes.md
-          Actualización **Ritmo** con descargas por lote y playlists de hasta **30 canciones**, y **sin límite de uso** (sin límites diarios, contadores ni cuentas).
+          Actualización **Ritmo v1.2.0** con **descargas reales en segundo plano** y **clave de firma permanente** (para que todas las próximas actualizaciones se instalen encima sin desinstalar).
 
-          ### Novedades
-          - Pega **hasta 30 enlaces** (uno por línea) o comparte canciones seguidas desde YouTube / YouTube Music para armar tu cola.
-          - Soporte para **playlists de YouTube / YouTube Music** (máx. 30 canciones por lote).
-          - Progreso en vivo por canción y guardado progresivo: si cancelas o falla una canción, las que ya terminaron se conservan en **Música/Ritmo**.
-          - Reintentos y pausas cortas entre canciones para evitar bloqueos temporales de YouTube.
-          - **Sin límite de uso** dentro de la app.
+          ### Novedades en v1.2.0
+          - **Descargas en segundo plano (`Foreground Service` + `WakeLock`):** puedes cambiar de app o apagar la pantalla y Ritmo sigue descargando sin cortarse.
+          - **Notificación en vivo** con barra de progreso y botón **Cancelar** (y notificación al terminar).
+          - **Clave de firma permanente:** a partir de esta versión, todas las futuras actualizaciones (`v1.2.1`, `v1.3.0`, etc.) se instalan **directamente encima sin desinstalar**.
 
           ### ¿Cuál APK descargar?
-          - **`app-arm64-v8a-debug.apk`** — Para la mayoría de celulares Android modernos (64 bits).
-          - **`app-armeabi-v7a-debug.apk`** — Para celulares Android antiguos (32 bits).
+          - **`app-arm64-v8a-release.apk`** — Para la mayoría de celulares Android modernos (64 bits).
+          - **`app-armeabi-v7a-release.apk`** — Para celulares Android antiguos (32 bits).
 
-          ### Cómo instalar o actualizar
-          1. Descarga el APK en tu Android (si ya tienes v1.0.0 y Android avisa conflicto de firma, desinstala v1.0.0 primero; tus canciones en **Música/Ritmo** no se borran).
-          2. Ábrelo y acepta **«Instalar apps desconocidas»** cuando lo pida.
-          3. Pega tus enlaces o una playlist, o usa **Compartir → Ritmo**.
+          ### Nota importante para actualizar
+          - Si vienes de **v1.0.0 o v1.1.0** (firmadas con clave debug temporal), desinstala esa versión **solo esta última vez** e instala **v1.2.0**. Tus canciones en **Música/Ritmo** no se borran.
+          - En Xiaomi/Samsung/Huawei, si el sistema aun así pausa descargas largas, pon Ritmo en **Batería → Sin restricciones**.
+
+          ### También incluye
+          - **Sin límite de uso:** sin límites diarios, contadores ni cuentas.
+          - **Hasta 30 canciones por lote:** pega varios enlaces o playlists de YouTube / YouTube Music.
+          - Formatos: `MP3 320 kbps`, `MP3 192 kbps` y `M4A original`.
+          - Botón **«Actualizar»** integrado para `yt-dlp`.
           EOF
           gh release create "$RELEASE_TAG" \
-            app/build/outputs/apk/debug/app-arm64-v8a-debug.apk \
-            app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk \
+            app/build/outputs/apk/release/app-arm64-v8a-release.apk \
+            app/build/outputs/apk/release/app-armeabi-v7a-release.apk \
             --title "Ritmo $RELEASE_TAG" \
             --notes-file /tmp/release-notes.md \
             --latest || gh release upload "$RELEASE_TAG" \
-            app/build/outputs/apk/debug/app-arm64-v8a-debug.apk \
-            app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk \
+            app/build/outputs/apk/release/app-arm64-v8a-release.apk \
+            app/build/outputs/apk/release/app-armeabi-v7a-release.apk \
             --clobber

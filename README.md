@@ -8,15 +8,17 @@ Basada en [`youtubedl-android`](https://github.com/yausername/youtubedl-android)
 
 Ve a la sección **[Releases](https://github.com/sergiocant9708-arch/ritmo-android/releases)** y descarga el APK correspondiente a tu teléfono:
 
-- **`app-arm64-v8a-debug.apk`** — Para la mayoría de celulares Android modernos (64 bits).
-- **`app-armeabi-v7a-debug.apk`** — Para celulares Android antiguos (32 bits).
+- **`app-arm64-v8a-release.apk`** — Para la mayoría de celulares Android modernos (64 bits).
+- **`app-armeabi-v7a-release.apk`** — Para celulares Android antiguos (32 bits).
 
-### Instalación
+### Instalación y actualizaciones
 1. Descarga el APK en tu Android.
 2. Ábrelo y autoriza **«Instalar apps desconocidas»** cuando el sistema lo solicite.
-3. Abre **Ritmo**, pega un enlace o usa **Compartir → Ritmo** desde YouTube / YouTube Music.
+3. Las actualizaciones desde **v1.2.0** en adelante se firman siempre con la misma clave privada, así que se instalan **encima sin desinstalar**.
+4. Abre **Ritmo**, pega enlaces (hasta 30) o una playlist, o usa **Compartir → Ritmo** desde YouTube / YouTube Music.
 
 ## Características
+- **Descargas en segundo plano:** usa un servicio en primer plano (`Foreground Service` + `WakeLock`) con notificación de progreso y botón **Cancelar**, para que siga descargando aunque cambies de app o apagues la pantalla.
 - **Sin límite de uso:** sin límites diarios, suscripciones ni cuentas (puedes descargar todos los lotes que quieras).
 - **Hasta 30 canciones por lote:** pega varios enlaces (uno por línea) o una **playlist** de YouTube / YouTube Music.
 - Interfaz oscura en español con progreso en tiempo real por canción y botón **Cancelar** (conservando las canciones que ya terminaron).
