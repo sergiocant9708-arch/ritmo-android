@@ -4,11 +4,15 @@
         <item name="colorPrimary">@color/accent</item>
         <item name="colorOnPrimary">@color/on_accent</item>
         <item name="colorSecondary">@color/accent</item>
+        <item name="colorSecondaryContainer">@color/accent_soft</item>
+        <item name="colorOnSecondaryContainer">@color/accent</item>
         <item name="colorSurface">@color/bg_surface</item>
+        <item name="colorSurfaceVariant">@color/bg_surface_elevated</item>
         <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
         <item name="android:windowBackground">@color/bg_canvas</item>
         <item name="android:statusBarColor">@color/bg_canvas</item>
-        <item name="android:navigationBarColor">@color/bg_canvas</item>
+        <item name="android:navigationBarColor">@color/bg_nav</item>
         <item name="android:colorBackground">@color/bg_canvas</item>
     </style>
 
@@ -19,5 +23,12 @@
         <item name="android:textColor">@color/chip_text_selector</item>
         <item name="checkedIconVisible">false</item>
         <item name="chipCornerRadius">12dp</item>
+        <item name="chipMinHeight">38dp</item>
+    </style>
+
+    <style name="Ritmo.NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/accent_soft</item>
+        <item name="android:width">64dp</item>
+        <item name="android:height">32dp</item>
     </style>
 </resources>

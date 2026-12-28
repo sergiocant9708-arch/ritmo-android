@@ -1,21 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ritmo</string>
-    <string name="subtitle">Sin límite de uso · Hasta 30 canciones por lote</string>
+    <string name="subtitle">Tu estudio de música personal · Sin límites</string>
     <string name="hint_url">Pega 1 o hasta 30 enlaces (uno por línea) o una playlist…</string>
+    <string name="hint_search">Buscar canción, artista o álbum…</string>
     <string name="btn_paste">Pegar</string>
     <string name="btn_clear">Limpiar</string>
-    <string name="label_format">Formato de audio</string>
+    <string name="label_links">ENLACES O PLAYLIST</string>
+    <string name="label_format">CALIDAD DE AUDIO</string>
     <string name="fmt_mp3_320">MP3 320</string>
     <string name="fmt_mp3_192">MP3 192</string>
     <string name="fmt_m4a">M4A orig.</string>
-    <string name="opt_playlist">Descargar playlist completa (máx. 30)</string>
-    <string name="opt_metadata">Incluir carátula, título y artista</string>
+    <string name="opt_playlist">Descargar playlist completa</string>
+    <string name="opt_playlist_desc">Hasta 30 canciones por lote desde listas de YouTube</string>
+    <string name="opt_metadata">Carátula, artista y metadatos</string>
+    <string name="opt_metadata_desc">Asigna un álbum único para no mezclar portadas</string>
     <string name="btn_download">Descargar música</string>
     <string name="btn_cancel">Cancelar descarga</string>
-    <string name="btn_update_engine">Actualizar motor</string>
+    <string name="btn_update_engine">Actualizar</string>
+    <string name="btn_repair">Reparar carátulas</string>
     <string name="btn_play">Reproducir</string>
-    <string name="section_recent">Canciones descargadas</string>
-    <string name="empty_tracks">Aún no tienes canciones guardadas.\nLas descargas se guardan en Música/Ritmo.</string>
-    <string name="share_tip">Sin límites diarios ni cuentas. También puedes pegar playlists o usar Compartir → Ritmo.</string>
+    <string name="btn_more">Más opciones</string>
+    <string name="tab_download">Descargar</string>
+    <string name="tab_library">Biblioteca</string>
+    <string name="bg_hint">Sigue descargando en segundo plano si sales de la app</string>
+    <string name="empty_tracks">Tu biblioteca está vacía.\nDescarga tus canciones favoritas desde la pestaña Descargar.</string>
+    <string name="empty_search">No se encontraron canciones para esa búsqueda.</string>
+    <string name="footer_info">Guardado en Música/Ritmo · Sin límite de uso</string>
+    <string name="action_play">Reproducir</string>
+    <string name="action_share">Compartir</string>
+    <string name="action_delete">Eliminar</string>
 </resources>

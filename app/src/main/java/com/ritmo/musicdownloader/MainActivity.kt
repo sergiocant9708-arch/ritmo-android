@@ -1,16 +1,19 @@
 package com.ritmo.musicdownloader
 
 import android.Manifest
+import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -18,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ritmo.musicdownloader.databinding.ActivityMainBinding
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +38,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var adapter: TrackAdapter
 
+    private var allTracks: List<SavedTrack> = emptyList()
+    private var pendingRepairTracks: List<SavedTrack> = emptyList()
+    private var pendingDeleteTrack: SavedTrack? = null
+
     private var isUpdatingEngine = false
+    private var isRepairing = false
     private var lastHandledFinishId = 0L
     private var lastObservedSavedCount = 0
 
@@ -44,12 +53,37 @@ class MainActivity : AppCompatActivity() {
         refreshTrackList()
     }
 
+    private val writeRequestLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingRepairTracks
+        pendingRepairTracks = emptyList()
+        if (result.resultCode == Activity.RESULT_OK && pending.isNotEmpty()) {
+            executeRepairBatch(pending, allowPermissionPrompt = false)
+        } else {
+            setRepairBusy(false)
+            showLibraryBanner("No se concedió permiso para modificar las canciones anteriores.", isError = true)
+        }
+    }
+
+    private val deleteRequestLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        pendingDeleteTrack = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            adapter.clearCache()
+            refreshTrackList()
+            showLibraryBanner("Canción eliminada.", isError = false)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         setupRecyclerView()
+        setupBottomNav()
         setupActions()
         observeDownloadService()
         requestNeededPermissions()
@@ -57,12 +91,12 @@ class MainActivity : AppCompatActivity() {
         refreshTrackList()
         updateLinkCounter()
 
-        // Pre-warm yt-dlp + ffmpeg in the background so the first download starts faster
+        // Pre-warm yt-dlp + ffmpeg in the background so downloads and cover repair start faster
         lifecycleScope.launch {
             try {
                 RitmoApp.ensureEngineReady(applicationContext)
             } catch (_: Exception) {
-                // Error will be surfaced clearly if user attempts a download
+                // Error will be surfaced clearly if user attempts a download or repair
             }
         }
     }
@@ -79,9 +113,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupRecyclerView() {
-        adapter = TrackAdapter { track -> playTrack(track) }
+        adapter = TrackAdapter(
+            onPlayClick = { track -> playTrack(track) },
+            onShareClick = { track -> shareTrack(track) },
+            onDeleteClick = { track -> confirmDeleteTrack(track) }
+        )
         binding.rvTracks.layoutManager = LinearLayoutManager(this)
         binding.rvTracks.adapter = adapter
+    }
+
+    private fun setupBottomNav() {
+        binding.bottomNav.selectedItemId = R.id.nav_download
+        binding.bottomNav.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_download -> {
+                    binding.pageDownload.visibility = View.VISIBLE
+                    binding.pageLibrary.visibility = View.GONE
+                    true
+                }
+                R.id.nav_library -> {
+                    binding.pageDownload.visibility = View.GONE
+                    binding.pageLibrary.visibility = View.VISIBLE
+                    refreshTrackList()
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun setupActions() {
@@ -92,6 +150,20 @@ class MainActivity : AppCompatActivity() {
                 updateLinkCounter()
             }
         })
+
+        binding.etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val hasText = !s.isNullOrBlank()
+                binding.btnClearSearch.visibility = if (hasText) View.VISIBLE else View.GONE
+                applySearchFilter()
+            }
+        })
+
+        binding.btnClearSearch.setOnClickListener {
+            binding.etSearch.setText("")
+        }
         binding.btnPaste.setOnClickListener { pasteFromClipboard() }
         binding.btnClear.setOnClickListener {
             binding.etUrl.setText("")
@@ -100,6 +172,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnDownload.setOnClickListener { startDownloadFlow() }
         binding.btnCancel.setOnClickListener { cancelActiveDownload() }
         binding.btnUpdateEngine.setOnClickListener { updateEngine() }
+        binding.btnRepairCovers.setOnClickListener { startRepairCoversFlow() }
         binding.switchPlaylist.setOnCheckedChangeListener { _, _ -> updateLinkCounter() }
     }
 
@@ -152,7 +225,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvLinkCount.text = "$displayCount / $MAX_BATCH_SIZE"
         val colorRes = when {
             count > MAX_BATCH_SIZE -> R.color.warning_amber
-            count > 0 -> R.color.accent
+            count > 0 -> R.color.accent_bright
             else -> R.color.text_muted
         }
         binding.tvLinkCount.setTextColor(ContextCompat.getColor(this, colorRes))
@@ -200,6 +273,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            binding.bottomNav.selectedItemId = R.id.nav_download
             val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
             val incoming = extractUrls(shared)
             if (incoming.isEmpty()) {
@@ -334,6 +408,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnUpdateEngine.isEnabled = false
         binding.btnDownload.isEnabled = false
         binding.progressContainer.visibility = View.VISIBLE
+        binding.btnCancel.visibility = View.GONE
         binding.progressBar.isIndeterminate = true
         binding.tvStatus.text = "Buscando actualización de yt-dlp…"
         hideBanner()
@@ -358,10 +433,91 @@ class MainActivity : AppCompatActivity() {
             } finally {
                 isUpdatingEngine = false
                 binding.progressContainer.visibility = View.GONE
+                binding.btnCancel.visibility = View.VISIBLE
                 binding.btnUpdateEngine.isEnabled = true
                 binding.btnDownload.isEnabled = true
             }
         }
+    }
+
+    private fun startRepairCoversFlow() {
+        if (isRepairing) return
+        val targets = allTracks.filter { it.needsAlbumRepair }
+        if (targets.isEmpty()) {
+            showLibraryBanner("¡Todo listo! Todas tus canciones ya tienen un álbum único.", isError = false)
+            return
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Reparar carátulas")
+            .setMessage(
+                "Se encontraron ${targets.size} canción(es) con el álbum «Ritmo» o vacío.\n\n" +
+                    "Ritmo actualizará su etiqueta interna de álbum sin perder calidad ni borrar tu música para que cada canción muestre su propia portada."
+            )
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Reparar") { _, _ ->
+                executeRepairBatch(targets, allowPermissionPrompt = true)
+            }
+            .show()
+    }
+
+    private fun executeRepairBatch(targets: List<SavedTrack>, allowPermissionPrompt: Boolean) {
+        isRepairing = true
+        setRepairBusy(true)
+        binding.tvLibraryBanner.visibility = View.GONE
+        binding.tvRepairStatus.text = "Preparando reparación de ${targets.size} canción(es)…"
+
+        lifecycleScope.launch {
+            try {
+                RitmoApp.ensureEngineReady(applicationContext)
+                var repaired = 0
+                var failed = 0
+                val needsPermission = mutableListOf<SavedTrack>()
+
+                for ((idx, track) in targets.withIndex()) {
+                    binding.tvRepairStatus.text = "Reparando ${idx + 1} / ${targets.size}…"
+                    val result = withContext(Dispatchers.IO) {
+                        MediaPublisher.repairTrackAlbum(applicationContext, track)
+                    }
+                    when (result) {
+                        is RepairResult.Repaired -> repaired++
+                        is RepairResult.NeedsPermission -> needsPermission.add(track)
+                        is RepairResult.Failed -> failed++
+                    }
+                }
+
+                if (needsPermission.isNotEmpty() && allowPermissionPrompt && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    pendingRepairTracks = needsPermission
+                    val uris = needsPermission.map { it.uri }
+                    val pi = MediaStore.createWriteRequest(contentResolver, uris)
+                    writeRequestLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                    return@launch
+                }
+
+                adapter.clearCache()
+                refreshTrackList()
+                val msg = buildString {
+                    append("¡Listo! $repaired canción(es) reparada(s).")
+                    if (needsPermission.isNotEmpty()) append(" ${needsPermission.size} requieren permiso de Android.")
+                    if (failed > 0) append(" $failed con error.")
+                    if (repaired > 0) append("\nSi tu reproductor aún muestra la portada vieja, borra solo el caché de ese reproductor.")
+                }
+                showLibraryBanner(msg, isError = repaired == 0 && (failed > 0 || needsPermission.isNotEmpty()))
+            } catch (e: Exception) {
+                showLibraryBanner("No se pudieron reparar las carátulas: ${e.message?.take(120)}", isError = true)
+            } finally {
+                if (pendingRepairTracks.isEmpty()) {
+                    isRepairing = false
+                    setRepairBusy(false)
+                }
+            }
+        }
+    }
+
+    private fun setRepairBusy(busy: Boolean) {
+        isRepairing = busy
+        binding.btnRepairCovers.isEnabled = !busy
+        binding.repairProgressBox.visibility = if (busy) View.VISIBLE else View.GONE
     }
 
     private fun refreshTrackList() {
@@ -369,10 +525,49 @@ class MainActivity : AppCompatActivity() {
             val tracks = withContext(Dispatchers.IO) {
                 MediaPublisher.listTracks(applicationContext)
             }
-            adapter.submitList(tracks)
-            binding.tvTrackCount.text = tracks.size.toString()
-            binding.tvEmptyTracks.visibility = if (tracks.isEmpty()) View.VISIBLE else View.GONE
-            binding.rvTracks.visibility = if (tracks.isEmpty()) View.GONE else View.VISIBLE
+            allTracks = tracks
+            val legacyCount = tracks.count { it.needsAlbumRepair }
+            binding.tvLibrarySubtitle.text = when {
+                tracks.isEmpty() -> "0 canciones en Música/Ritmo"
+                legacyCount > 0 -> "${tracks.size} canciones · $legacyCount con álbum «Ritmo»"
+                else -> "${tracks.size} canciones en Música/Ritmo"
+            }
+
+            // Show subtle badge count on Library tab
+            val badge = binding.bottomNav.getOrCreateBadge(R.id.nav_library)
+            if (tracks.isEmpty()) {
+                badge.isVisible = false
+            } else {
+                badge.isVisible = true
+                badge.number = tracks.size
+                badge.backgroundColor = ContextCompat.getColor(this@MainActivity, R.color.accent)
+                badge.badgeTextColor = ContextCompat.getColor(this@MainActivity, R.color.on_accent)
+            }
+
+            applySearchFilter()
+        }
+    }
+
+    private fun applySearchFilter() {
+        val query = binding.etSearch.text?.toString().orEmpty().trim()
+        val filtered = if (query.isEmpty()) {
+            allTracks
+        } else {
+            allTracks.filter { track ->
+                track.title.contains(query, ignoreCase = true) ||
+                    track.artist.contains(query, ignoreCase = true) ||
+                    track.album.contains(query, ignoreCase = true)
+            }
+        }
+
+        adapter.submitList(filtered)
+        val isEmpty = filtered.isEmpty()
+        binding.emptyLibraryBox.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        binding.rvTracks.visibility = if (isEmpty) View.GONE else View.VISIBLE
+        binding.tvEmptyTracks.text = if (query.isNotEmpty() && allTracks.isNotEmpty()) {
+            getString(R.string.empty_search)
+        } else {
+            getString(R.string.empty_tracks)
         }
     }
 
@@ -388,6 +583,51 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun shareTrack(track: SavedTrack) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = track.mimeType
+            putExtra(Intent.EXTRA_STREAM, track.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "Compartir canción"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No se pudo abrir el menú de compartir.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun confirmDeleteTrack(track: SavedTrack) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Eliminar canción")
+            .setMessage("¿Seguro que quieres borrar «${track.title}» de Música/Ritmo?")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Eliminar") { _, _ ->
+                lifecycleScope.launch {
+                    try {
+                        val deleted = withContext(Dispatchers.IO) {
+                            MediaPublisher.deleteTrack(applicationContext, track)
+                        }
+                        if (deleted) {
+                            adapter.clearCache()
+                            refreshTrackList()
+                            showLibraryBanner("Canción eliminada.", isError = false)
+                        } else {
+                            showLibraryBanner("No se pudo eliminar la canción.", isError = true)
+                        }
+                    } catch (_: SecurityException) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            pendingDeleteTrack = track
+                            val pi = MediaStore.createDeleteRequest(contentResolver, listOf(track.uri))
+                            deleteRequestLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                        } else {
+                            showLibraryBanner("Sin permiso para eliminar este archivo.", isError = true)
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun setBusyState(busy: Boolean) {
         binding.btnDownload.isEnabled = !busy
         binding.btnUpdateEngine.isEnabled = !busy
@@ -395,23 +635,30 @@ class MainActivity : AppCompatActivity() {
         binding.btnClear.isEnabled = !busy
         binding.switchPlaylist.isEnabled = !busy
         binding.switchMetadata.isEnabled = !busy
-        binding.btnCancel.visibility = if (busy) View.VISIBLE else View.GONE
         binding.progressContainer.visibility = if (busy) View.VISIBLE else View.GONE
+        binding.btnCancel.visibility = if (busy) View.VISIBLE else View.GONE
     }
 
     private fun showBanner(message: String, isError: Boolean) {
         binding.tvBanner.visibility = View.VISIBLE
         binding.tvBanner.text = message
-        binding.tvBanner.setBackgroundColor(
-            ContextCompat.getColor(this, if (isError) R.color.error_bg else R.color.accent_soft)
-        )
+        binding.tvBanner.setBackgroundResource(if (isError) R.drawable.bg_banner_error else R.drawable.bg_banner_ok)
         binding.tvBanner.setTextColor(
-            ContextCompat.getColor(this, if (isError) R.color.error_red else R.color.accent)
+            ContextCompat.getColor(this, if (isError) R.color.error_red else R.color.accent_bright)
         )
     }
 
     private fun hideBanner() {
         binding.tvBanner.visibility = View.GONE
+    }
+
+    private fun showLibraryBanner(message: String, isError: Boolean) {
+        binding.tvLibraryBanner.visibility = View.VISIBLE
+        binding.tvLibraryBanner.text = message
+        binding.tvLibraryBanner.setBackgroundResource(if (isError) R.drawable.bg_banner_error else R.drawable.bg_banner_ok)
+        binding.tvLibraryBanner.setTextColor(
+            ContextCompat.getColor(this, if (isError) R.color.error_red else R.color.accent_bright)
+        )
     }
 
     private fun extractUrls(text: String): List<String> {

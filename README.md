@@ -18,14 +18,15 @@ Ve a la sección **[Releases](https://github.com/sergiocant9708-arch/ritmo-andro
 4. Abre **Ritmo**, pega enlaces (hasta 30) o una playlist, o usa **Compartir → Ritmo** desde YouTube / YouTube Music.
 
 ## Características
+- **Diseño estudio oscuro en 2 pestañas:** **Descargar** y **Biblioteca** (con contador en vivo).
+- **Carátulas reales y gestión completa:** miniaturas incrustadas reales, artista, buscador instantáneo y menú para **reproducir, compartir o eliminar** canciones.
+- **Reparar carátulas:** herramienta integrada para corregir la etiqueta interna de álbum de canciones antiguas agrupadas bajo `Ritmo` sin perder calidad.
 - **Descargas en segundo plano:** usa un servicio en primer plano (`Foreground Service` + `WakeLock`) con notificación de progreso y botón **Cancelar**, para que siga descargando aunque cambies de app o apagues la pantalla.
 - **Sin límite de uso:** sin límites diarios, suscripciones ni cuentas (puedes descargar todos los lotes que quieras).
 - **Hasta 30 canciones por lote:** pega varios enlaces (uno por línea) o una **playlist** de YouTube / YouTube Music.
-- Interfaz oscura en español con progreso en tiempo real por canción y botón **Cancelar** (conservando las canciones que ya terminaron).
 - Formatos: `MP3 320 kbps`, `MP3 192 kbps` y `M4A original`.
-- Incrustación opcional de carátula y metadatos (con reintento automático sin carátula si un video da error).
+- Incrustación opcional de carátula y metadatos (álbum único por canción).
 - Guardado automático en `Música/Ritmo` mediante `MediaStore` (compatible con Android 7.0 a 15).
-- Lista de canciones descargadas con botón para reproducir.
 - Botón **«Actualizar»** integrado para actualizar `yt-dlp` desde la misma app.
 
 ## Compilar desde el código fuente

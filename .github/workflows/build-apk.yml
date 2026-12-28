@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de release (ej. v1.2.1)'
+        description: 'Tag de release (ej. v1.3.0)'
         required: false
-        default: 'v1.2.1'
+        default: 'v1.3.0'
 
 permissions:
   contents: write
@@ -88,16 +88,15 @@ jobs:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           cat <<'EOF' > /tmp/release-notes.md
-          Actualización **Ritmo v1.2.1** — **corrige el error de carátulas repetidas** en reproductores Android.
+          Actualización **Ritmo v1.3.0** — **rediseño completo** con estilo estudio oscuro (negro carbón + verde esmeralda).
 
-          ### Qué se corrigió
-          - Cuando un video de YouTube no traía etiqueta de álbum, Android le asignaba el nombre de la carpeta (**`Ritmo`**) como álbum a todas las canciones y les mostraba la misma carátula a varias canciones distintas.
-          - Ahora **Ritmo** guarda un **álbum único por canción** (mantiene el álbum real en YouTube Music; en videos normales usa el título de la canción) tanto en los metadatos internos del archivo (`--parse-metadata`) como en `MediaStore`.
-          - También completa `artist` (`uploader`/`channel`) y fecha (`release_year`/`upload_date`) cuando faltan.
-
-          ### Cómo actualizar
-          - **Se instala directamente encima de `v1.2.0` sin desinstalar** (misma clave de firma permanente).
-          - Las canciones nuevas ya aparecerán cada una con su propia carátula. *(Las que descargaste antes con álbum «Ritmo» necesitarán volver a descargarse o editarles el campo «Álbum».)*
+          ### Novedades en v1.3.0
+          - **Nueva navegación inferior:** pestañas **Descargar** y **Biblioteca** (con contador en vivo).
+          - **Miniaturas reales en tu Biblioteca:** carga la carátula incrustada real de cada canción + nombre del artista + formato/tamaño.
+          - **Buscador instantáneo** por canción, artista o álbum.
+          - **Menú por canción (`⋮`):** reproducir, **compartir** o **eliminar**.
+          - **Botón «Reparar carátulas»:** actualiza sin pérdida de calidad la etiqueta interna de álbum en tus canciones antiguas marcadas con **`Álbum: Ritmo`** (compatible con permiso nativo de Android 11+).
+          - **Actualización directa encima** de `v1.2.0` / `v1.2.1` sin desinstalar (misma firma permanente).
 
           ### ¿Cuál APK descargar?
           - **`app-arm64-v8a-release.apk`** — Para la mayoría de celulares Android modernos (64 bits).
