@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner circle badge -->
+    <path
+        android:fillColor="#16A34A"
+        android:pathData="M54,24 C70.57,24 84,37.43 84,54 C84,70.57 70.57,84 54,84 C37.43,84 24,70.57 24,54 C24,37.43 37.43,24 54,24 Z" />
+    <!-- Music note + download chevron inside -->
+    <path
+        android:fillColor="#052E16"
+        android:pathData="M58,36 L58,56.5 C56.6,55.5 54.8,55 52.8,55 C48.5,55 45,58.1 45,62 C45,65.9 48.5,69 52.8,69 C57.1,69 60.5,65.9 60.5,62 L60.5,43 L68,43 L68,36 Z" />
+    <path
+        android:fillColor="#F3F6FA"
+        android:pathData="M37,45 L41,45 L41,54 L44.5,54 L39,60 L33.5,54 L37,54 Z" />
+</vector>

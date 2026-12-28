@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ritmo</string>
+    <string name="subtitle">Tu música en MP3 o M4A, directo en tu celular</string>
+    <string name="hint_url">Pega un enlace de YouTube o YouTube Music…</string>
+    <string name="btn_paste">Pegar</string>
+    <string name="btn_clear">Limpiar</string>
+    <string name="label_format">Formato de audio</string>
+    <string name="fmt_mp3_320">MP3 320</string>
+    <string name="fmt_mp3_192">MP3 192</string>
+    <string name="fmt_m4a">M4A orig.</string>
+    <string name="opt_metadata">Incluir carátula, título y artista</string>
+    <string name="btn_download">Descargar música</string>
+    <string name="btn_cancel">Cancelar descarga</string>
+    <string name="btn_update_engine">Actualizar motor</string>
+    <string name="btn_play">Reproducir</string>
+    <string name="section_recent">Canciones descargadas</string>
+    <string name="empty_tracks">Aún no tienes canciones guardadas.\nLas descargas se guardan en Música/Ritmo.</string>
+    <string name="share_tip">Tip: también puedes usar Compartir → Ritmo desde YouTube o YouTube Music.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path
+        name="music_ritmo"
+        path="Music/Ritmo/" />
+    <external-files-path
+        name="work_files"
+        path="work/" />
+</paths>
