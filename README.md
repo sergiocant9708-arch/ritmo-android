@@ -6,7 +6,7 @@ Basada en [`youtubedl-android`](https://github.com/yausername/youtubedl-android)
 
 ## Descarga directa (APK)
 
-Ve a la sección **[Releases](../../releases)** y descarga el APK correspondiente a tu teléfono:
+Ve a la sección **[Releases](https://github.com/sergiocant9708-arch/ritmo-android/releases)** y descarga el APK correspondiente a tu teléfono:
 
 - **`app-arm64-v8a-debug.apk`** — Para la mayoría de celulares Android modernos (64 bits).
 - **`app-armeabi-v7a-debug.apk`** — Para celulares Android antiguos (32 bits).
