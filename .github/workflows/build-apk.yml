@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de release (ej. v1.3.0)'
+        description: 'Tag de release (ej. v1.4.0)'
         required: false
-        default: 'v1.3.0'
+        default: 'v1.4.0'
 
 permissions:
   contents: write
@@ -88,15 +88,17 @@ jobs:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           cat <<'EOF' > /tmp/release-notes.md
-          Actualización **Ritmo v1.3.0** — **rediseño completo** con estilo estudio oscuro (negro carbón + verde esmeralda).
+          Actualización **Ritmo v1.4.0** — **descargas de alta velocidad** tanto dentro de la app como en segundo plano.
 
-          ### Novedades en v1.3.0
-          - **Nueva navegación inferior:** pestañas **Descargar** y **Biblioteca** (con contador en vivo).
-          - **Miniaturas reales en tu Biblioteca:** carga la carátula incrustada real de cada canción + nombre del artista + formato/tamaño.
-          - **Buscador instantáneo** por canción, artista o álbum.
-          - **Menú por canción (`⋮`):** reproducir, **compartir** o **eliminar**.
-          - **Botón «Reparar carátulas»:** actualiza sin pérdida de calidad la etiqueta interna de álbum en tus canciones antiguas marcadas con **`Álbum: Ritmo`** (compatible con permiso nativo de Android 11+).
-          - **Actualización directa encima** de `v1.2.0` / `v1.2.1` sin desinstalar (misma firma permanente).
+          ### Novedades en v1.4.0
+          - **Acelerador `aria2c` integrado (16 conexiones en paralelo)** para aprovechar al máximo tu Wi-Fi (con fallback automático al descargador nativo si algún servidor falla).
+          - **`WifiLock` de baja latencia:** evita que Android reduzca la velocidad del Wi-Fi al apagar la pantalla o salir de la app.
+          - **Descarga paralela en lotes:** descarga **2 canciones al mismo tiempo** cuando pegas varios enlaces.
+          - **Selección directa de audio** (`-f bestaudio[ext=m4a]/bestaudio/best`), `--concurrent-fragments 8` y `--http-chunk-size 10M`.
+          - **Eliminación de pausas artificiales** en playlists para acelerar descargas de hasta 30 canciones.
+          - **Auto-actualización silenciosa de `yt-dlp`** (cada 24 h) para evitar el límite de ~50 KB/s de YouTube por versiones antiguas.
+          - **Velocidad en vivo** (`MiB/s` / `KiB/s`) visible tanto dentro de la app como en la notificación.
+          - **Se instala directamente encima** de `v1.2.x` / `v1.3.0` sin desinstalar (misma firma permanente).
 
           ### ¿Cuál APK descargar?
           - **`app-arm64-v8a-release.apk`** — Para la mayoría de celulares Android modernos (64 bits).

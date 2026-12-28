@@ -18,6 +18,8 @@ Ve a la sección **[Releases](https://github.com/sergiocant9708-arch/ritmo-andro
 4. Abre **Ritmo**, pega enlaces (hasta 30) o una playlist, o usa **Compartir → Ritmo** desde YouTube / YouTube Music.
 
 ## Características
+- **Descargas de alta velocidad:** motor **`aria2c` (16 conexiones paralelas)** + `WifiLock` de baja latencia + lotes de 2 canciones en paralelo + velocidad en vivo (`MiB/s`) y fallback automático al descargador nativo.
+- **Auto-actualización de `yt-dlp`:** se refresca automáticamente cada 24 h en segundo plano para evitar el límite de velocidad (~50 KB/s) de YouTube.
 - **Diseño estudio oscuro en 2 pestañas:** **Descargar** y **Biblioteca** (con contador en vivo).
 - **Carátulas reales y gestión completa:** miniaturas incrustadas reales, artista, buscador instantáneo y menú para **reproducir, compartir o eliminar** canciones.
 - **Reparar carátulas:** herramienta integrada para corregir la etiqueta interna de álbum de canciones antiguas agrupadas bajo `Ritmo` sin perder calidad.

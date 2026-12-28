@@ -11,8 +11,8 @@ android {
         applicationId = "com.ritmo.musicdownloader"
         minSdk = 24
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = 7
+        versionName = "1.4.0"
     }
 
     val keystorePath = System.getenv("RITMO_KEYSTORE_FILE")
@@ -96,4 +96,5 @@ dependencies {
 
     implementation("io.github.junkfood02.youtubedl-android:library:$youtubedlAndroid")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:$youtubedlAndroid")
+    implementation("io.github.junkfood02.youtubedl-android:aria2c:$youtubedlAndroid")
 }

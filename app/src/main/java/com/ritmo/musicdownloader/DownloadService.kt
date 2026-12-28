@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -19,14 +20,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 data class DownloadState(
     val isRunning: Boolean = false,
@@ -43,6 +50,8 @@ class DownloadService : Service() {
 
     companion object {
         const val MAX_BATCH_SIZE = 30
+        private const val PARALLEL_BATCH_DOWNLOADS = 2
+
         const val ACTION_START = "com.ritmo.musicdownloader.ACTION_START"
         const val ACTION_CANCEL = "com.ritmo.musicdownloader.ACTION_CANCEL"
 
@@ -62,6 +71,10 @@ class DownloadService : Service() {
 
         private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "opus", "ogg", "flac", "webm", "aac")
         private val PLAYLIST_ITEM_REGEX = Regex("""Downloading item (\d+) of (\d+)""", RegexOption.IGNORE_CASE)
+        private val YTDLP_SPEED_REGEX = Regex("""at\s+([0-9.]+\s*[KMG]i?B/s)""", RegexOption.IGNORE_CASE)
+        private val ARIA_DL_REGEX = Regex("""DL:([0-9.]+\s*[KMG]i?B)""", RegexOption.IGNORE_CASE)
+        private val ARIA_PCT_REGEX = Regex("""\((\d{1,3})%\)""")
+        private val ARIA_ETA_REGEX = Regex("""ETA:([0-9hms]+)""", RegexOption.IGNORE_CASE)
 
         private val _state = MutableStateFlow(DownloadState())
         val state: StateFlow<DownloadState> = _state.asStateFlow()
@@ -102,10 +115,10 @@ class DownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var notificationManager: NotificationManager
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     private var downloadJob: Job? = null
-    @Volatile
-    private var activeProcessId: String? = null
+    private val activeProcessIds = ConcurrentHashMap.newKeySet<String>()
     @Volatile
     private var isCanceledByUser = false
     private var lastNotificationUpdateMs = 0L
@@ -140,8 +153,8 @@ class DownloadService : Service() {
                 val playlistSwitchOn = intent.getBooleanExtra(EXTRA_PLAYLIST, false)
                 val truncatedCount = intent.getIntExtra(EXTRA_TRUNCATED, 0)
 
-                startInForeground("Preparando motor de audio…", -1)
-                acquireWakeLock()
+                startInForeground("Preparando descarga turbo…", -1)
+                acquireLocks()
                 runBatch(
                     urls = urls,
                     formatExt = ext,
@@ -162,14 +175,13 @@ class DownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        // Android 15 dataSync foreground service timeout safety net
         cancelActiveDownload()
         stopSelf()
     }
 
     override fun onDestroy() {
         cancelActiveDownload()
-        releaseWakeLock()
+        releaseLocks()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -184,134 +196,145 @@ class DownloadService : Service() {
         truncatedCount: Int
     ) {
         isCanceledByUser = false
-        updateProgressState("Preparando motor de audio…", -1, forceNotification = true, savedCount = 0)
+        updateProgressState("Preparando motor de alta velocidad…", -1, forceNotification = true, savedCount = 0)
 
         downloadJob = serviceScope.launch {
             val batchDir = File(getExternalFilesDir(null), "work/${UUID.randomUUID()}")
-            var totalSaved = 0
-            var failedUrls = 0
-            var lastErrorMsg = ""
-            var lastSavedTitle = ""
+            val totalSaved = AtomicInteger(0)
+            val failedUrls = AtomicInteger(0)
+            val completedUrls = AtomicInteger(0)
+            val lastErrorMsg = java.util.concurrent.atomic.AtomicReference("")
+            val lastSavedTitle = java.util.concurrent.atomic.AtomicReference("")
 
             try {
                 RitmoApp.ensureEngineReady(applicationContext)
                 if (!batchDir.exists()) batchDir.mkdirs()
 
-                for ((index, url) in urls.withIndex()) {
-                    if (isCanceledByUser || totalSaved >= MAX_BATCH_SIZE) break
+                val hasMultipleSingleUrls = urls.size > 1 && urls.none {
+                    isExplicitPlaylistUrl(it) || (playlistSwitchOn && it.contains("list=", ignoreCase = true))
+                }
+                val parallelism = if (hasMultipleSingleUrls) PARALLEL_BATCH_DOWNLOADS else 1
+                val semaphore = Semaphore(parallelism)
 
-                    val remainingQuota = MAX_BATCH_SIZE - totalSaved
-                    val isPlaylist = isExplicitPlaylistUrl(url) ||
-                        (playlistSwitchOn && url.contains("list=", ignoreCase = true))
+                val jobs = urls.mapIndexed { index, url ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            if (isCanceledByUser || totalSaved.get() >= MAX_BATCH_SIZE) return@withPermit
 
-                    val itemDir = File(batchDir, "item-$index")
-                    if (!itemDir.exists()) itemDir.mkdirs()
+                            val remainingQuota = (MAX_BATCH_SIZE - totalSaved.get()).coerceAtLeast(1)
+                            val isPlaylist = isExplicitPlaylistUrl(url) ||
+                                (playlistSwitchOn && url.contains("list=", ignoreCase = true))
 
-                    val batchLabel = if (urls.size > 1) {
-                        "Canción ${index + 1} de ${urls.size}"
-                    } else if (isPlaylist) {
-                        "Playlist (máx. $remainingQuota)"
-                    } else {
-                        "Obteniendo audio"
-                    }
+                            val itemDir = File(batchDir, "item-$index")
+                            if (!itemDir.exists()) itemDir.mkdirs()
 
-                    updateProgressState("$batchLabel · $formatLabel…", -1, forceNotification = true, savedCount = totalSaved)
+                            val batchLabel = if (urls.size > 1) {
+                                "Canción ${index + 1}/${urls.size}"
+                            } else if (isPlaylist) {
+                                "Playlist (máx. $remainingQuota)"
+                            } else {
+                                formatLabel
+                            }
 
-                    val processId = "ritmo-${UUID.randomUUID()}"
-                    activeProcessId = processId
-
-                    try {
-                        val producedFiles = withContext(Dispatchers.IO) {
-                            runYtDlpWithFallback(
-                                url = url,
-                                workDir = itemDir,
-                                formatExt = formatExt,
-                                formatQuality = formatQuality,
-                                includeMetadata = includeMetadata,
-                                isPlaylist = isPlaylist,
-                                maxItems = remainingQuota,
-                                batchLabel = batchLabel,
-                                processId = processId,
-                                savedSoFar = totalSaved
-                            )
-                        }
-
-                        if (producedFiles.isEmpty()) {
-                            failedUrls++
-                            lastErrorMsg = "No se generó audio."
-                        } else {
                             updateProgressState(
-                                "Guardando ${producedFiles.size} archivo(s) en Música/Ritmo…",
+                                "$batchLabel · Conectando…",
                                 -1,
                                 forceNotification = true,
-                                savedCount = totalSaved
+                                savedCount = totalSaved.get()
                             )
-                            for (file in producedFiles) {
-                                if (totalSaved >= MAX_BATCH_SIZE) break
-                                val saved = withContext(Dispatchers.IO) {
-                                    MediaPublisher.publishAudio(applicationContext, file)
+
+                            val processId = "ritmo-${UUID.randomUUID()}"
+                            activeProcessIds.add(processId)
+
+                            try {
+                                val producedFiles = runYtDlpWithFallback(
+                                    url = url,
+                                    workDir = itemDir,
+                                    formatExt = formatExt,
+                                    formatQuality = formatQuality,
+                                    includeMetadata = includeMetadata,
+                                    isPlaylist = isPlaylist,
+                                    maxItems = remainingQuota,
+                                    batchLabel = batchLabel,
+                                    processId = processId,
+                                    savedSoFar = totalSaved
+                                )
+
+                                if (producedFiles.isEmpty()) {
+                                    failedUrls.incrementAndGet()
+                                    lastErrorMsg.set("No se generó audio.")
+                                } else {
+                                    for (file in producedFiles) {
+                                        if (totalSaved.get() >= MAX_BATCH_SIZE) break
+                                        val saved = MediaPublisher.publishAudio(applicationContext, file)
+                                        totalSaved.incrementAndGet()
+                                        lastSavedTitle.set(saved.title)
+                                    }
+                                    completedUrls.incrementAndGet()
+                                    _state.value = _state.value.copy(savedCount = totalSaved.get())
                                 }
-                                totalSaved++
-                                lastSavedTitle = saved.title
+                            } catch (ce: CancellationException) {
+                                totalSaved.addAndGet(publishCompletedFilesQuietly(itemDir, MAX_BATCH_SIZE - totalSaved.get()))
+                                throw ce
+                            } catch (e: Exception) {
+                                val partial = publishCompletedFilesQuietly(itemDir, MAX_BATCH_SIZE - totalSaved.get())
+                                totalSaved.addAndGet(partial)
+                                if (!isCanceledByUser) {
+                                    if (partial == 0) {
+                                        failedUrls.incrementAndGet()
+                                        lastErrorMsg.set(e.message.orEmpty())
+                                    }
+                                    _state.value = _state.value.copy(savedCount = totalSaved.get())
+                                }
+                            } finally {
+                                activeProcessIds.remove(processId)
+                                runCatching { itemDir.deleteRecursively() }
                             }
-                            _state.value = _state.value.copy(savedCount = totalSaved)
-                        }
-                    } catch (ce: CancellationException) {
-                        totalSaved += publishCompletedFilesQuietly(itemDir, MAX_BATCH_SIZE - totalSaved)
-                        throw ce
-                    } catch (e: Exception) {
-                        val partial = publishCompletedFilesQuietly(itemDir, MAX_BATCH_SIZE - totalSaved)
-                        totalSaved += partial
-                        if (isCanceledByUser) break
-                        if (partial == 0) {
-                            failedUrls++
-                            lastErrorMsg = e.message.orEmpty()
-                        }
-                        _state.value = _state.value.copy(savedCount = totalSaved)
-                    } finally {
-                        activeProcessId = null
-                        withContext(Dispatchers.IO) {
-                            runCatching { itemDir.deleteRecursively() }
                         }
                     }
                 }
 
+                jobs.awaitAll()
+
+                val savedTotal = totalSaved.get()
+                val failedTotal = failedUrls.get()
                 val (finalMsg, isError, clearInput) = when {
                     isCanceledByUser -> {
-                        val msg = if (totalSaved > 0) {
-                            "Descarga cancelada. Se guardaron $totalSaved canción(es) en Música/Ritmo."
+                        val msg = if (savedTotal > 0) {
+                            "Descarga cancelada. Se guardaron $savedTotal canción(es) en Música/Ritmo."
                         } else {
                             "Descarga cancelada."
                         }
                         Triple(msg, false, false)
                     }
-                    totalSaved > 0 -> {
-                        val extraError = if (failedUrls > 0) " ($failedUrls enlace(s) con error)" else ""
+                    savedTotal > 0 -> {
+                        val extraError = if (failedTotal > 0) " ($failedTotal enlace(s) con error)" else ""
                         val extraTrim = if (truncatedCount > 0) " · Se procesaron los primeros $MAX_BATCH_SIZE." else ""
-                        val msg = if (totalSaved == 1 && urls.size == 1 && failedUrls == 0) {
-                            "¡Listo! Guardada: $lastSavedTitle"
+                        val msg = if (savedTotal == 1 && urls.size == 1 && failedTotal == 0) {
+                            "¡Listo! Guardada: ${lastSavedTitle.get()}"
                         } else {
-                            "¡Listo! $totalSaved canción(es) guardada(s) en Música/Ritmo$extraError$extraTrim"
+                            "¡Listo! $savedTotal canción(es) guardada(s) en Música/Ritmo$extraError$extraTrim"
                         }
-                        Triple(msg, false, failedUrls == 0)
+                        Triple(msg, false, failedTotal == 0)
                     }
-                    else -> Triple(formatFriendlyError(lastErrorMsg), true, false)
+                    else -> Triple(formatFriendlyError(lastErrorMsg.get()), true, false)
                 }
 
-                finishBatch(finalMsg, isError, clearInput, totalSaved)
+                finishBatch(finalMsg, isError, clearInput, savedTotal)
             } catch (_: CancellationException) {
-                val msg = if (totalSaved > 0) {
-                    "Descarga cancelada. Se guardaron $totalSaved canción(es) en Música/Ritmo."
+                val savedTotal = totalSaved.get()
+                val msg = if (savedTotal > 0) {
+                    "Descarga cancelada. Se guardaron $savedTotal canción(es) en Música/Ritmo."
                 } else {
                     "Descarga cancelada."
                 }
-                finishBatch(msg, isError = false, clearInput = false, savedCount = totalSaved)
+                finishBatch(msg, isError = false, clearInput = false, savedCount = savedTotal)
             } finally {
-                activeProcessId = null
+                activeProcessIds.clear()
                 withContext(Dispatchers.IO) {
                     runCatching { batchDir.deleteRecursively() }
                 }
-                releaseWakeLock()
+                releaseLocks()
                 stopForegroundCompat()
                 stopSelf()
             }
@@ -342,8 +365,39 @@ class DownloadService : Service() {
         maxItems: Int,
         batchLabel: String,
         processId: String,
-        savedSoFar: Int
+        savedSoFar: AtomicInteger
     ): List<File> {
+        // Attempt 1: Turbo mode with aria2c (16 parallel connections) if available
+        if (RitmoApp.aria2Available) {
+            try {
+                return executeYtDlp(
+                    url = url,
+                    workDir = workDir,
+                    formatExt = formatExt,
+                    formatQuality = formatQuality,
+                    includeMetadata = includeMetadata,
+                    embedThumbnail = includeMetadata,
+                    useAria2c = true,
+                    useFallbackClient = false,
+                    isPlaylist = isPlaylist,
+                    maxItems = maxItems,
+                    batchLabel = batchLabel,
+                    processId = processId,
+                    savedSoFar = savedSoFar
+                )
+            } catch (ariaErr: Exception) {
+                if (isCanceledByUser || ariaErr is CancellationException) {
+                    val partial = findCompletedAudioFiles(workDir)
+                    if (partial.isNotEmpty()) return partial
+                    throw ariaErr
+                }
+                val partial = findCompletedAudioFiles(workDir)
+                if (partial.isNotEmpty() && isPlaylist) return partial
+                workDir.listFiles()?.forEach { it.delete() }
+            }
+        }
+
+        // Attempt 2: Native yt-dlp downloader with chunking + concurrent fragments
         return try {
             executeYtDlp(
                 url = url,
@@ -352,25 +406,41 @@ class DownloadService : Service() {
                 formatQuality = formatQuality,
                 includeMetadata = includeMetadata,
                 embedThumbnail = includeMetadata,
+                useAria2c = false,
+                useFallbackClient = false,
                 isPlaylist = isPlaylist,
                 maxItems = maxItems,
                 batchLabel = batchLabel,
                 processId = processId,
                 savedSoFar = savedSoFar
             )
-        } catch (firstErr: Exception) {
-            if (!isPlaylist && includeMetadata && !isCanceledByUser && firstErr !is CancellationException) {
-                val existing = findCompletedAudioFiles(workDir)
-                if (existing.isNotEmpty()) return existing
-                updateProgressState("$batchLabel · Reintentando sin carátula…", -1, forceNotification = true, savedCount = savedSoFar)
+        } catch (nativeErr: Exception) {
+            if (isCanceledByUser || nativeErr is CancellationException) {
+                val partial = findCompletedAudioFiles(workDir)
+                if (partial.isNotEmpty()) return partial
+                throw nativeErr
+            }
+            val partial = findCompletedAudioFiles(workDir)
+            if (partial.isNotEmpty() && isPlaylist) return partial
+
+            // Attempt 3: Fallback player_client & without thumbnail (keeps album metadata!)
+            if (!isPlaylist) {
+                updateProgressState(
+                    "$batchLabel · Reintentando modo compatible…",
+                    -1,
+                    forceNotification = true,
+                    savedCount = savedSoFar.get()
+                )
                 workDir.listFiles()?.forEach { it.delete() }
                 executeYtDlp(
                     url = url,
                     workDir = workDir,
                     formatExt = formatExt,
                     formatQuality = formatQuality,
-                    includeMetadata = true,
+                    includeMetadata = includeMetadata,
                     embedThumbnail = false,
+                    useAria2c = false,
+                    useFallbackClient = true,
                     isPlaylist = false,
                     maxItems = 1,
                     batchLabel = batchLabel,
@@ -378,8 +448,7 @@ class DownloadService : Service() {
                     savedSoFar = savedSoFar
                 )
             } else {
-                val partial = findCompletedAudioFiles(workDir)
-                if (partial.isNotEmpty()) partial else throw firstErr
+                throw nativeErr
             }
         }
     }
@@ -391,37 +460,57 @@ class DownloadService : Service() {
         formatQuality: String,
         includeMetadata: Boolean,
         embedThumbnail: Boolean,
+        useAria2c: Boolean,
+        useFallbackClient: Boolean,
         isPlaylist: Boolean,
         maxItems: Int,
         batchLabel: String,
         processId: String,
-        savedSoFar: Int
+        savedSoFar: AtomicInteger
     ): List<File> {
         val request = YoutubeDLRequest(url).apply {
             if (isPlaylist) {
                 addOption("--yes-playlist")
                 addOption("--playlist-end", maxItems.coerceIn(1, MAX_BATCH_SIZE).toString())
                 addOption("--ignore-errors")
-                addOption("--sleep-interval", "1")
-                addOption("--max-sleep-interval", "2")
             } else {
                 addOption("--no-playlist")
             }
+
+            // Pick clean audio-only stream directly (never download full video just to extract audio)
+            addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+
+            // High-speed network flags
+            addOption("--concurrent-fragments", "8")
+            addOption("--http-chunk-size", "10M")
+            addOption("--buffer-size", "16K")
+            addOption("--socket-timeout", "15")
             addOption("--no-mtime")
             addOption("--continue")
             addOption("--force-overwrites")
             addOption("--retries", "5")
             addOption("--fragment-retries", "5")
             addOption("--extractor-retries", "3")
-            addOption("--retry-sleep", "exp=1:20")
+            addOption("--retry-sleep", "exp=1:15")
+
+            if (useAria2c) {
+                addOption("--downloader", "http,https,ftp,ftps:libaria2c.so")
+                addOption(
+                    "--downloader-args",
+                    "aria2c:--max-connection-per-server=16 --split=16 --min-split-size=1M --file-allocation=none --max-tries=5 --retry-wait=2 --console-log-level=warn --summary-interval=1"
+                )
+            }
+
+            if (useFallbackClient) {
+                addOption("--extractor-args", "youtube:player_client=android_vr,ios,mweb")
+            }
+
             addOption("--extract-audio")
             addOption("--audio-format", formatExt)
             addOption("--audio-quality", formatQuality)
+
             if (includeMetadata) {
                 addOption("--embed-metadata")
-                // Keep real album when available (e.g. YouTube Music), otherwise fall back
-                // to the song's own title so Android MediaStore doesn't group unrelated songs
-                // under the parent folder name "Ritmo" and mix up their cover art.
                 addOption("--parse-metadata", "%(album,title)s:%(meta_album)s")
                 addOption("--parse-metadata", "%(artist,uploader,channel)s:%(meta_artist)s")
                 addOption("--parse-metadata", "%(release_year,upload_date)s:%(meta_date)s")
@@ -435,6 +524,7 @@ class DownloadService : Service() {
 
         var currentPlaylistItem = 0
         var totalPlaylistItems = 0
+        var lastSpeed = ""
 
         YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line ->
             val match = PLAYLIST_ITEM_REGEX.find(line)
@@ -443,26 +533,55 @@ class DownloadService : Service() {
                 totalPlaylistItems = match.groupValues[2].toIntOrNull() ?: totalPlaylistItems
             }
 
+            val ytdlpSpeed = YTDLP_SPEED_REGEX.find(line)?.groupValues?.get(1)
+            val ariaSpeed = ARIA_DL_REGEX.find(line)?.groupValues?.get(1)?.let { "$it/s" }
+            if (ytdlpSpeed != null) {
+                lastSpeed = ytdlpSpeed.replace(" ", "")
+            } else if (ariaSpeed != null) {
+                lastSpeed = ariaSpeed.replace(" ", "")
+            }
+
+            val ariaPct = ARIA_PCT_REGEX.find(line)?.groupValues?.get(1)?.toIntOrNull()
+            val ariaEta = ARIA_ETA_REGEX.find(line)?.groupValues?.get(1)
+
+            val effectivePct = when {
+                progress >= 0f -> progress.toInt().coerceIn(0, 100)
+                ariaPct != null -> ariaPct.coerceIn(0, 100)
+                else -> -1
+            }
+
             val prefix = if (isPlaylist && totalPlaylistItems > 0) {
                 "Playlist $currentPlaylistItem/$totalPlaylistItems"
             } else {
                 batchLabel
             }
 
+            val speedPart = if (lastSpeed.isNotEmpty()) " · $lastSpeed" else ""
+            val etaPart = when {
+                etaInSeconds > 0 -> " · ~${etaInSeconds}s"
+                !ariaEta.isNullOrBlank() -> " · ~$ariaEta"
+                else -> ""
+            }
+
             when {
-                progress >= 0f -> {
-                    val pct = progress.toInt().coerceIn(0, 100)
-                    val etaText = if (etaInSeconds > 0) " · ~${etaInSeconds}s" else ""
-                    updateProgressState("$prefix · $pct%$etaText", pct, forceNotification = false, savedCount = savedSoFar)
+                effectivePct >= 0 -> {
+                    updateProgressState(
+                        "$prefix · $effectivePct%$speedPart$etaPart",
+                        effectivePct,
+                        forceNotification = false,
+                        savedCount = savedSoFar.get()
+                    )
                 }
                 line.contains("ExtractAudio", ignoreCase = true) || line.contains("ffmpeg", ignoreCase = true) -> {
-                    updateProgressState("$prefix · Convirtiendo a ${formatExt.uppercase()}…", -1, forceNotification = false, savedCount = savedSoFar)
+                    val verb = if (formatExt == "m4a") "Empaquetando M4A…" else "Convirtiendo a ${formatExt.uppercase()}…"
+                    updateProgressState("$prefix · $verb", -1, forceNotification = false, savedCount = savedSoFar.get())
                 }
                 line.contains("EmbedThumbnail", ignoreCase = true) -> {
-                    updateProgressState("$prefix · Incrustando carátula…", -1, forceNotification = false, savedCount = savedSoFar)
+                    updateProgressState("$prefix · Incrustando carátula…", -1, forceNotification = false, savedCount = savedSoFar.get())
                 }
                 match != null -> {
-                    updateProgressState("$prefix · Preparando…", -1, forceNotification = true, savedCount = savedSoFar)
+                    lastSpeed = ""
+                    updateProgressState("$prefix · Preparando…", -1, forceNotification = true, savedCount = savedSoFar.get())
                 }
             }
         }
@@ -494,9 +613,9 @@ class DownloadService : Service() {
 
     private fun cancelActiveDownload() {
         isCanceledByUser = true
-        val pid = activeProcessId
-        activeProcessId = null
-        if (pid != null) {
+        val ids = activeProcessIds.toList()
+        activeProcessIds.clear()
+        for (pid in ids) {
             runCatching { YoutubeDL.getInstance().destroyProcessById(pid) }
         }
         downloadJob?.cancel()
@@ -621,7 +740,7 @@ class DownloadService : Service() {
                 "Descargas en curso",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Muestra el progreso mientras Ritmo descarga música en segundo plano."
+                description = "Muestra el progreso y velocidad mientras Ritmo descarga música."
                 setShowBadge(false)
             }
             val doneChannel = NotificationChannel(
@@ -636,21 +755,37 @@ class DownloadService : Service() {
         }
     }
 
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Ritmo:DownloadWakeLock").apply {
-            setReferenceCounted(false)
-            acquire(WAKELOCK_TIMEOUT_MS)
+    private fun acquireLocks() {
+        if (wakeLock?.isHeld != true) {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Ritmo:DownloadWakeLock").apply {
+                setReferenceCounted(false)
+                acquire(WAKELOCK_TIMEOUT_MS)
+            }
+        }
+        if (wifiLock?.isHeld != true) {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val wifiMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = wm.createWifiLock(wifiMode, "Ritmo:DownloadWifiLock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
         }
     }
 
-    private fun releaseWakeLock() {
+    private fun releaseLocks() {
         wakeLock?.let {
-            if (it.isHeld) {
-                runCatching { it.release() }
-            }
+            if (it.isHeld) runCatching { it.release() }
         }
         wakeLock = null
+        wifiLock?.let {
+            if (it.isHeld) runCatching { it.release() }
+        }
+        wifiLock = null
     }
 }

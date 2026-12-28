@@ -91,10 +91,11 @@ class MainActivity : AppCompatActivity() {
         refreshTrackList()
         updateLinkCounter()
 
-        // Pre-warm yt-dlp + ffmpeg in the background so downloads and cover repair start faster
+        // Pre-warm yt-dlp + ffmpeg + aria2c and refresh yt-dlp once per day
         lifecycleScope.launch {
             try {
                 RitmoApp.ensureEngineReady(applicationContext)
+                RitmoApp.autoUpdateYtDlpIfStale(applicationContext)
             } catch (_: Exception) {
                 // Error will be surfaced clearly if user attempts a download or repair
             }
