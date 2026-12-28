@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de release (ej. v1.5.0)'
+        description: 'Tag de release (ej. v1.5.1)'
         required: false
-        default: 'v1.5.0'
+        default: 'v1.5.1'
 
 permissions:
   contents: write
@@ -88,16 +88,14 @@ jobs:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           cat <<'EOF' > /tmp/release-notes.md
-          🎄✨ **Ritmo v1.5.0 — Edición Navidad** («Noche de Navidad» en pino oscuro, dorado champán y rojo rubí).
+          🎄✨ **Ritmo v1.5.1 — Edición Navidad** (corrección de la barra de progreso y contador de canciones).
 
-          ### Sorpresas de Navidad en v1.5.0
-          - **Guirnalda de luces navideñas parpadeantes** en la parte superior de la app (`ChristmasLightsView`).
-          - **Nieve cayendo en tiempo real** con destellos dorados (`SnowfallView`), que se pausa automáticamente en segundo plano para ahorrar batería — ¡y con **botón ❄️** arriba para activarla o desactivarla!
-          - **Nuevo ícono de app navideño:** esfera roja rubí con nota musical de nieve y estrella dorada.
-          - **Paleta «Noche de Navidad»:** fondo pino medianoche `#070C0A`, bordes sutiles en dorado champán, botón principal rojo rubí, chips y barra de progreso dorados, y badge rubí en **Biblioteca**.
-          - **Notificación festiva** (`🎁 Descarga completada`) al terminar tus descargas.
-          - Mantiene **todo** el motor rápido de `v1.4.0` (`aria2c` 16 conexiones, `WifiLock`, lotes en paralelo, auto-actualización de `yt-dlp`, carátulas reales, reparador de álbumes y descargas sin límite).
-          - **Se instala directamente encima** de `v1.2.x` / `v1.3.0` / `v1.4.0` sin desinstalar (misma firma permanente).
+          ### Qué se corrigió en v1.5.1
+          - **Progreso real y estable (sin saltos hacia atrás):** cuando descargaba 2 canciones en paralelo o avanzaba por una playlist, ambas tareas escribían en la misma barra y hacían que el porcentaje/número saltara (por ejemplo, de 10 a 5 y viceversa).
+          - Ahora cada canción lleva su propio progreso independiente y la barra muestra el **avance global monotónico** del lote o playlist (`Lote: X/Y · Z% (2 en paralelo) · MiB/s`).
+          - Corrige también el salto durante la conversión de audio / incrustación de carátula en playlists.
+          - Mantiene **todo** el diseño **Edición Navidad**, luces parpadeantes, nieve animada ❄️ y motor turbo `aria2c`.
+          - **Se instala directamente encima** de `v1.2.x` – `v1.5.0` sin desinstalar (misma firma permanente).
 
           ### ¿Cuál APK descargar?
           - **`app-arm64-v8a-release.apk`** — Para la mayoría de celulares Android modernos (64 bits).

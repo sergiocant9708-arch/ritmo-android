@@ -205,6 +205,45 @@ class DownloadService : Service() {
             val completedUrls = AtomicInteger(0)
             val lastErrorMsg = java.util.concurrent.atomic.AtomicReference("")
             val lastSavedTitle = java.util.concurrent.atomic.AtomicReference("")
+            val itemProgressMap = ConcurrentHashMap<Int, Int>()
+            val itemSpeedMap = ConcurrentHashMap<Int, String>()
+            val itemPhaseMap = ConcurrentHashMap<Int, String>()
+            val maxOverallPct = AtomicInteger(0)
+
+            fun publishAggregateProgress(
+                fallbackLabel: String,
+                forceNotification: Boolean
+            ) {
+                val totalUrls = urls.size.coerceAtLeast(1)
+                val sum = (0 until totalUrls).sumOf { idx -> itemProgressMap[idx] ?: 0 }
+                val rawOverall = (sum / totalUrls).coerceIn(0, 100)
+                val monotonicOverall = maxOverallPct.accumulateAndGet(rawOverall) { prev, next ->
+                    if (next > prev) next else prev
+                }
+                val savedNow = totalSaved.get()
+                val activeSpeed = itemSpeedMap.values.lastOrNull { it.isNotBlank() }.orEmpty()
+                val activeCount = itemPhaseMap.size
+                val speedSuffix = if (activeSpeed.isNotEmpty()) " · $activeSpeed" else ""
+
+                val text = when {
+                    totalUrls > 1 -> {
+                        val doneCount = completedUrls.get()
+                        val parallelNote = if (activeCount > 1) " ($activeCount en paralelo)" else ""
+                        "Lote: $doneCount/$totalUrls · $monotonicOverall%$parallelNote$speedSuffix"
+                    }
+                    else -> {
+                        val phase = itemPhaseMap[0] ?: fallbackLabel
+                        if (phase.contains("%")) phase else "$phase$speedSuffix"
+                    }
+                }
+
+                updateProgressState(
+                    text = text,
+                    progress = if (monotonicOverall > 0) monotonicOverall else -1,
+                    forceNotification = forceNotification,
+                    savedCount = savedNow
+                )
+            }
 
             try {
                 RitmoApp.ensureEngineReady(applicationContext)
@@ -236,12 +275,8 @@ class DownloadService : Service() {
                                 formatLabel
                             }
 
-                            updateProgressState(
-                                "$batchLabel · Conectando…",
-                                -1,
-                                forceNotification = true,
-                                savedCount = totalSaved.get()
-                            )
+                            itemPhaseMap[index] = "$batchLabel · Conectando…"
+                            publishAggregateProgress(batchLabel, forceNotification = true)
 
                             val processId = "ritmo-${UUID.randomUUID()}"
                             activeProcessIds.add(processId)
@@ -257,7 +292,18 @@ class DownloadService : Service() {
                                     maxItems = remainingQuota,
                                     batchLabel = batchLabel,
                                     processId = processId,
-                                    savedSoFar = totalSaved
+                                    savedSoFar = totalSaved,
+                                    onItemProgress = { pct, phase, speed ->
+                                        itemProgressMap.compute(index) { _, prev ->
+                                            val clamped = pct.coerceIn(0, 96)
+                                            if (prev == null || clamped > prev) clamped else prev
+                                        }
+                                        if (speed.isNotBlank()) {
+                                            itemSpeedMap[index] = speed
+                                        }
+                                        itemPhaseMap[index] = phase
+                                        publishAggregateProgress(batchLabel, forceNotification = false)
+                                    }
                                 )
 
                                 if (producedFiles.isEmpty()) {
@@ -271,7 +317,10 @@ class DownloadService : Service() {
                                         lastSavedTitle.set(saved.title)
                                     }
                                     completedUrls.incrementAndGet()
-                                    _state.value = _state.value.copy(savedCount = totalSaved.get())
+                                    itemProgressMap[index] = 100
+                                    itemSpeedMap.remove(index)
+                                    itemPhaseMap.remove(index)
+                                    publishAggregateProgress(batchLabel, forceNotification = true)
                                 }
                             } catch (ce: CancellationException) {
                                 totalSaved.addAndGet(publishCompletedFilesQuietly(itemDir, MAX_BATCH_SIZE - totalSaved.get()))
@@ -283,10 +332,17 @@ class DownloadService : Service() {
                                     if (partial == 0) {
                                         failedUrls.incrementAndGet()
                                         lastErrorMsg.set(e.message.orEmpty())
+                                    } else {
+                                        completedUrls.incrementAndGet()
                                     }
-                                    _state.value = _state.value.copy(savedCount = totalSaved.get())
+                                    itemProgressMap[index] = 100
+                                    itemSpeedMap.remove(index)
+                                    itemPhaseMap.remove(index)
+                                    publishAggregateProgress(batchLabel, forceNotification = true)
                                 }
                             } finally {
+                                itemSpeedMap.remove(index)
+                                itemPhaseMap.remove(index)
                                 activeProcessIds.remove(processId)
                                 runCatching { itemDir.deleteRecursively() }
                             }
@@ -365,7 +421,8 @@ class DownloadService : Service() {
         maxItems: Int,
         batchLabel: String,
         processId: String,
-        savedSoFar: AtomicInteger
+        savedSoFar: AtomicInteger,
+        onItemProgress: (pct: Int, phase: String, speed: String) -> Unit
     ): List<File> {
         // Attempt 1: Turbo mode with aria2c (16 parallel connections) if available
         if (RitmoApp.aria2Available) {
@@ -383,7 +440,8 @@ class DownloadService : Service() {
                     maxItems = maxItems,
                     batchLabel = batchLabel,
                     processId = processId,
-                    savedSoFar = savedSoFar
+                    savedSoFar = savedSoFar,
+                    onItemProgress = onItemProgress
                 )
             } catch (ariaErr: Exception) {
                 if (isCanceledByUser || ariaErr is CancellationException) {
@@ -412,7 +470,8 @@ class DownloadService : Service() {
                 maxItems = maxItems,
                 batchLabel = batchLabel,
                 processId = processId,
-                savedSoFar = savedSoFar
+                savedSoFar = savedSoFar,
+                onItemProgress = onItemProgress
             )
         } catch (nativeErr: Exception) {
             if (isCanceledByUser || nativeErr is CancellationException) {
@@ -425,12 +484,7 @@ class DownloadService : Service() {
 
             // Attempt 3: Fallback player_client & without thumbnail (keeps album metadata!)
             if (!isPlaylist) {
-                updateProgressState(
-                    "$batchLabel · Reintentando modo compatible…",
-                    -1,
-                    forceNotification = true,
-                    savedCount = savedSoFar.get()
-                )
+                onItemProgress(0, "$batchLabel · Reintentando modo compatible…", "")
                 workDir.listFiles()?.forEach { it.delete() }
                 executeYtDlp(
                     url = url,
@@ -445,7 +499,8 @@ class DownloadService : Service() {
                     maxItems = 1,
                     batchLabel = batchLabel,
                     processId = processId,
-                    savedSoFar = savedSoFar
+                    savedSoFar = savedSoFar,
+                    onItemProgress = onItemProgress
                 )
             } else {
                 throw nativeErr
@@ -466,7 +521,8 @@ class DownloadService : Service() {
         maxItems: Int,
         batchLabel: String,
         processId: String,
-        savedSoFar: AtomicInteger
+        @Suppress("UNUSED_PARAMETER") savedSoFar: AtomicInteger,
+        onItemProgress: (pct: Int, phase: String, speed: String) -> Unit
     ): List<File> {
         val request = YoutubeDLRequest(url).apply {
             if (isPlaylist) {
@@ -524,13 +580,22 @@ class DownloadService : Service() {
 
         var currentPlaylistItem = 0
         var totalPlaylistItems = 0
+        var currentTrackMaxPct = 0
         var lastSpeed = ""
 
         YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line ->
             val match = PLAYLIST_ITEM_REGEX.find(line)
             if (match != null) {
-                currentPlaylistItem = match.groupValues[1].toIntOrNull() ?: currentPlaylistItem
-                totalPlaylistItems = match.groupValues[2].toIntOrNull() ?: totalPlaylistItems
+                val parsedItem = match.groupValues[1].toIntOrNull() ?: currentPlaylistItem
+                val parsedTotal = match.groupValues[2].toIntOrNull() ?: totalPlaylistItems
+                if (parsedItem > currentPlaylistItem) {
+                    currentPlaylistItem = parsedItem
+                    currentTrackMaxPct = 0
+                    lastSpeed = ""
+                }
+                if (parsedTotal > 0) {
+                    totalPlaylistItems = parsedTotal
+                }
             }
 
             val ytdlpSpeed = YTDLP_SPEED_REGEX.find(line)?.groupValues?.get(1)
@@ -544,10 +609,20 @@ class DownloadService : Service() {
             val ariaPct = ARIA_PCT_REGEX.find(line)?.groupValues?.get(1)?.toIntOrNull()
             val ariaEta = ARIA_ETA_REGEX.find(line)?.groupValues?.get(1)
 
-            val effectivePct = when {
+            val rawPct = when {
                 progress >= 0f -> progress.toInt().coerceIn(0, 100)
                 ariaPct != null -> ariaPct.coerceIn(0, 100)
                 else -> -1
+            }
+            if (rawPct > currentTrackMaxPct) {
+                currentTrackMaxPct = rawPct
+            }
+
+            val itemOverallPct = if (isPlaylist && totalPlaylistItems > 0) {
+                val itemIdx = (currentPlaylistItem - 1).coerceAtLeast(0)
+                ((itemIdx * 100 + currentTrackMaxPct) / totalPlaylistItems).coerceIn(0, 96)
+            } else {
+                currentTrackMaxPct.coerceIn(0, 96)
             }
 
             val prefix = if (isPlaylist && totalPlaylistItems > 0) {
@@ -564,24 +639,34 @@ class DownloadService : Service() {
             }
 
             when {
-                effectivePct >= 0 -> {
-                    updateProgressState(
-                        "$prefix · $effectivePct%$speedPart$etaPart",
-                        effectivePct,
-                        forceNotification = false,
-                        savedCount = savedSoFar.get()
+                rawPct >= 0 -> {
+                    onItemProgress(
+                        itemOverallPct,
+                        "$prefix · $itemOverallPct%$speedPart$etaPart",
+                        lastSpeed
                     )
                 }
                 line.contains("ExtractAudio", ignoreCase = true) || line.contains("ffmpeg", ignoreCase = true) -> {
                     val verb = if (formatExt == "m4a") "Empaquetando M4A…" else "Convirtiendo a ${formatExt.uppercase()}…"
-                    updateProgressState("$prefix · $verb", -1, forceNotification = false, savedCount = savedSoFar.get())
+                    val phasePct = if (isPlaylist && totalPlaylistItems > 0) {
+                        val itemIdx = (currentPlaylistItem - 1).coerceAtLeast(0)
+                        ((itemIdx * 100 + 92) / totalPlaylistItems).coerceIn(0, 96)
+                    } else {
+                        itemOverallPct.coerceAtLeast(92)
+                    }
+                    onItemProgress(phasePct, "$prefix · $verb", lastSpeed)
                 }
                 line.contains("EmbedThumbnail", ignoreCase = true) -> {
-                    updateProgressState("$prefix · Incrustando carátula…", -1, forceNotification = false, savedCount = savedSoFar.get())
+                    val phasePct = if (isPlaylist && totalPlaylistItems > 0) {
+                        val itemIdx = (currentPlaylistItem - 1).coerceAtLeast(0)
+                        ((itemIdx * 100 + 95) / totalPlaylistItems).coerceIn(0, 96)
+                    } else {
+                        itemOverallPct.coerceAtLeast(95)
+                    }
+                    onItemProgress(phasePct, "$prefix · Incrustando carátula…", lastSpeed)
                 }
                 match != null -> {
-                    lastSpeed = ""
-                    updateProgressState("$prefix · Preparando…", -1, forceNotification = true, savedCount = savedSoFar.get())
+                    onItemProgress(itemOverallPct, "$prefix · Preparando…", lastSpeed)
                 }
             }
         }

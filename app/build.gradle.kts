@@ -11,8 +11,8 @@ android {
         applicationId = "com.ritmo.musicdownloader"
         minSdk = 24
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.5.0"
+        versionCode = 9
+        versionName = "1.5.1"
     }
 
     val keystorePath = System.getenv("RITMO_KEYSTORE_FILE")
