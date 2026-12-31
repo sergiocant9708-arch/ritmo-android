@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ritmo</string>
-    <string name="subtitle">¡Feliz Navidad! · Rápida y sin límites</string>
-    <string name="hint_url">Pega 1 o hasta 30 enlaces (uno por línea) o una playlist…</string>
+    <string name="subtitle">Descarga automática · Sin duplicados ni límites</string>
+    <string name="hint_url">Pega o comparte un enlace y empezará a descargar solo…</string>
     <string name="hint_search">Buscar canción, artista o álbum…</string>
     <string name="btn_paste">Pegar</string>
     <string name="btn_clear">Limpiar</string>

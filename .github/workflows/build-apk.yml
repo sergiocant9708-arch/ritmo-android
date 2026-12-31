@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de release (ej. v1.5.1)'
+        description: 'Tag de release (ej. v1.6.0)'
         required: false
-        default: 'v1.5.1'
+        default: 'v1.6.0'
 
 permissions:
   contents: write
@@ -88,14 +88,15 @@ jobs:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           cat <<'EOF' > /tmp/release-notes.md
-          🎄✨ **Ritmo v1.5.1 — Edición Navidad** (corrección de la barra de progreso y contador de canciones).
+          Actualización **Ritmo v1.6.0** — **descarga automática al colocar un enlace** y **bloqueo de canciones repetidas**.
 
-          ### Qué se corrigió en v1.5.1
-          - **Progreso real y estable (sin saltos hacia atrás):** cuando descargaba 2 canciones en paralelo o avanzaba por una playlist, ambas tareas escribían en la misma barra y hacían que el porcentaje/número saltara (por ejemplo, de 10 a 5 y viceversa).
-          - Ahora cada canción lleva su propio progreso independiente y la barra muestra el **avance global monotónico** del lote o playlist (`Lote: X/Y · Z% (2 en paralelo) · MiB/s`).
-          - Corrige también el salto durante la conversión de audio / incrustación de carátula en playlists.
-          - Mantiene **todo** el diseño **Edición Navidad**, luces parpadeantes, nieve animada ❄️ y motor turbo `aria2c`.
-          - **Se instala directamente encima** de `v1.2.x` – `v1.5.0` sin desinstalar (misma firma permanente).
+          ### Novedades en v1.6.0
+          - **Descarga automática:** apenas **pegas**, **compartes** desde YouTube / YouTube Music o **escribes** un enlace válido (850 ms), Ritmo empieza a descargar sin que tengas que pulsar el botón.
+          - **Cola automática:** si pegas otro enlace mientras ya hay una descarga en curso, queda en cola y arranca solo al terminar.
+          - **Bloqueo estricto de repetidas:** guarda el ID único de YouTube, URL normalizada y archivo interno de `yt-dlp` (incluso dentro de playlists). Si repites una canción (aunque cambie `?si=` o sea `youtu.be` vs `youtube.com`), Ritmo **no la vuelve a descargar** y te avisa claramente que **ya se descargó y no se puede repetir**.
+          - También detecta canciones antiguas por título exacto en `Música/Ritmo`.
+          - Si **eliminas** una canción desde **Biblioteca**, se libera del historial para que puedas volver a bajarla si lo deseas.
+          - **Se instala directamente encima** de `v1.2.x` – `v1.5.1` sin desinstalar (misma firma permanente).
 
           ### ¿Cuál APK descargar?
           - **`app-arm64-v8a-release.apk`** — Para la mayoría de celulares Android modernos (64 bits).

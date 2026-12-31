@@ -40,6 +40,7 @@ data class DownloadState(
     val progress: Int = -1,
     val statusText: String = "",
     val savedCount: Int = 0,
+    val duplicateCount: Int = 0,
     val finishEventId: Long = 0L,
     val finishMessage: String? = null,
     val finishIsError: Boolean = false,
@@ -203,8 +204,11 @@ class DownloadService : Service() {
             val totalSaved = AtomicInteger(0)
             val failedUrls = AtomicInteger(0)
             val completedUrls = AtomicInteger(0)
+            val duplicateCount = AtomicInteger(0)
             val lastErrorMsg = java.util.concurrent.atomic.AtomicReference("")
             val lastSavedTitle = java.util.concurrent.atomic.AtomicReference("")
+            val lastDuplicateTitle = java.util.concurrent.atomic.AtomicReference("")
+            val existingTitles = ConcurrentHashMap.newKeySet<String>()
             val itemProgressMap = ConcurrentHashMap<Int, Int>()
             val itemSpeedMap = ConcurrentHashMap<Int, String>()
             val itemPhaseMap = ConcurrentHashMap<Int, String>()
@@ -249,6 +253,13 @@ class DownloadService : Service() {
                 RitmoApp.ensureEngineReady(applicationContext)
                 if (!batchDir.exists()) batchDir.mkdirs()
 
+                withContext(Dispatchers.IO) {
+                    MediaPublisher.listTracks(applicationContext).forEach { track ->
+                        val norm = DownloadHistory.normalizeTitle(track.title)
+                        if (norm.isNotBlank()) existingTitles.add(norm)
+                    }
+                }
+
                 val hasMultipleSingleUrls = urls.size > 1 && urls.none {
                     isExplicitPlaylistUrl(it) || (playlistSwitchOn && it.contains("list=", ignoreCase = true))
                 }
@@ -263,6 +274,19 @@ class DownloadService : Service() {
                             val remainingQuota = (MAX_BATCH_SIZE - totalSaved.get()).coerceAtLeast(1)
                             val isPlaylist = isExplicitPlaylistUrl(url) ||
                                 (playlistSwitchOn && url.contains("list=", ignoreCase = true))
+
+                            // Block repeated single songs by canonical video ID / normalized URL
+                            if (!isPlaylist) {
+                                val alreadyTitle = DownloadHistory.findDownloadedTitleByUrl(applicationContext, url)
+                                if (alreadyTitle != null) {
+                                    duplicateCount.incrementAndGet()
+                                    if (alreadyTitle.isNotBlank()) lastDuplicateTitle.set(alreadyTitle)
+                                    completedUrls.incrementAndGet()
+                                    itemProgressMap[index] = 100
+                                    publishAggregateProgress(formatLabel, forceNotification = false)
+                                    return@withPermit
+                                }
+                            }
 
                             val itemDir = File(batchDir, "item-$index")
                             if (!itemDir.exists()) itemDir.mkdirs()
@@ -282,6 +306,7 @@ class DownloadService : Service() {
                             activeProcessIds.add(processId)
 
                             try {
+                                val archiveSkipped = AtomicInteger(0)
                                 val producedFiles = runYtDlpWithFallback(
                                     url = url,
                                     workDir = itemDir,
@@ -293,6 +318,7 @@ class DownloadService : Service() {
                                     batchLabel = batchLabel,
                                     processId = processId,
                                     savedSoFar = totalSaved,
+                                    archiveSkipped = archiveSkipped,
                                     onItemProgress = { pct, phase, speed ->
                                         itemProgressMap.compute(index) { _, prev ->
                                             val clamped = pct.coerceIn(0, 96)
@@ -306,13 +332,50 @@ class DownloadService : Service() {
                                     }
                                 )
 
+                                if (archiveSkipped.get() > 0) {
+                                    duplicateCount.addAndGet(archiveSkipped.get())
+                                }
+
+                                // Sync any playlist video ID -> title pairs into DownloadHistory
+                                if (isPlaylist) {
+                                    syncPlaylistMetaFile(itemDir)
+                                }
+
                                 if (producedFiles.isEmpty()) {
-                                    failedUrls.incrementAndGet()
-                                    lastErrorMsg.set("No se generó audio.")
+                                    if (archiveSkipped.get() == 0) {
+                                        failedUrls.incrementAndGet()
+                                        lastErrorMsg.set("No se generó audio.")
+                                    } else {
+                                        completedUrls.incrementAndGet()
+                                        itemProgressMap[index] = 100
+                                        itemSpeedMap.remove(index)
+                                        itemPhaseMap.remove(index)
+                                        publishAggregateProgress(batchLabel, forceNotification = true)
+                                    }
                                 } else {
                                     for (file in producedFiles) {
                                         if (totalSaved.get() >= MAX_BATCH_SIZE) break
+                                        val normTitle = DownloadHistory.normalizeTitle(file.nameWithoutExtension)
+                                        // Also catch duplicates from older app versions (pre-v1.6.0) by title
+                                        if (normTitle.isNotBlank() && !existingTitles.add(normTitle)) {
+                                            if (!isPlaylist) {
+                                                DownloadHistory.recordDownloaded(
+                                                    applicationContext,
+                                                    url,
+                                                    file.nameWithoutExtension
+                                                )
+                                            }
+                                            duplicateCount.incrementAndGet()
+                                            lastDuplicateTitle.set(file.nameWithoutExtension)
+                                            runCatching { file.delete() }
+                                            continue
+                                        }
                                         val saved = MediaPublisher.publishAudio(applicationContext, file)
+                                        val savedNorm = DownloadHistory.normalizeTitle(saved.title)
+                                        if (savedNorm.isNotBlank()) existingTitles.add(savedNorm)
+                                        if (!isPlaylist) {
+                                            DownloadHistory.recordDownloaded(applicationContext, url, saved.title)
+                                        }
                                         totalSaved.incrementAndGet()
                                         lastSavedTitle.set(saved.title)
                                     }
@@ -354,6 +417,8 @@ class DownloadService : Service() {
 
                 val savedTotal = totalSaved.get()
                 val failedTotal = failedUrls.get()
+                val dupTotal = duplicateCount.get()
+                val dupTitle = lastDuplicateTitle.get()
                 val (finalMsg, isError, clearInput) = when {
                     isCanceledByUser -> {
                         val msg = if (savedTotal > 0) {
@@ -364,19 +429,30 @@ class DownloadService : Service() {
                         Triple(msg, false, false)
                     }
                     savedTotal > 0 -> {
+                        val extraDup = if (dupTotal > 0) " · $dupTotal repetida(s) omitida(s)" else ""
                         val extraError = if (failedTotal > 0) " ($failedTotal enlace(s) con error)" else ""
                         val extraTrim = if (truncatedCount > 0) " · Se procesaron los primeros $MAX_BATCH_SIZE." else ""
-                        val msg = if (savedTotal == 1 && urls.size == 1 && failedTotal == 0) {
+                        val msg = if (savedTotal == 1 && urls.size == 1 && failedTotal == 0 && dupTotal == 0) {
                             "¡Listo! Guardada: ${lastSavedTitle.get()}"
                         } else {
-                            "¡Listo! $savedTotal canción(es) guardada(s) en Música/Ritmo$extraError$extraTrim"
+                            "¡Listo! $savedTotal canción(es) guardada(s) en Música/Ritmo$extraDup$extraError$extraTrim"
                         }
                         Triple(msg, false, failedTotal == 0)
+                    }
+                    dupTotal > 0 && failedTotal == 0 -> {
+                        val msg = if (dupTotal == 1 && dupTitle.isNotBlank()) {
+                            "«$dupTitle» ya se descargó anteriormente y no se puede volver a descargar."
+                        } else if (dupTotal == 1) {
+                            "Esta canción ya se descargó anteriormente y no se puede volver a descargar."
+                        } else {
+                            "Estas $dupTotal canciones ya se descargaron anteriormente y no se pueden volver a descargar."
+                        }
+                        Triple(msg, true, true)
                     }
                     else -> Triple(formatFriendlyError(lastErrorMsg.get()), true, false)
                 }
 
-                finishBatch(finalMsg, isError, clearInput, savedTotal)
+                finishBatch(finalMsg, isError, clearInput, savedTotal, dupTotal)
             } catch (_: CancellationException) {
                 val savedTotal = totalSaved.get()
                 val msg = if (savedTotal > 0) {
@@ -397,12 +473,19 @@ class DownloadService : Service() {
         }
     }
 
-    private fun finishBatch(message: String, isError: Boolean, clearInput: Boolean, savedCount: Int) {
+    private fun finishBatch(
+        message: String,
+        isError: Boolean,
+        clearInput: Boolean,
+        savedCount: Int,
+        duplicateCount: Int = 0
+    ) {
         _state.value = DownloadState(
             isRunning = false,
             progress = -1,
             statusText = "",
             savedCount = savedCount,
+            duplicateCount = duplicateCount,
             finishEventId = System.currentTimeMillis(),
             finishMessage = message,
             finishIsError = isError,
@@ -422,6 +505,7 @@ class DownloadService : Service() {
         batchLabel: String,
         processId: String,
         savedSoFar: AtomicInteger,
+        archiveSkipped: AtomicInteger,
         onItemProgress: (pct: Int, phase: String, speed: String) -> Unit
     ): List<File> {
         // Attempt 1: Turbo mode with aria2c (16 parallel connections) if available
@@ -441,6 +525,7 @@ class DownloadService : Service() {
                     batchLabel = batchLabel,
                     processId = processId,
                     savedSoFar = savedSoFar,
+                    archiveSkipped = archiveSkipped,
                     onItemProgress = onItemProgress
                 )
             } catch (ariaErr: Exception) {
@@ -471,6 +556,7 @@ class DownloadService : Service() {
                 batchLabel = batchLabel,
                 processId = processId,
                 savedSoFar = savedSoFar,
+                archiveSkipped = archiveSkipped,
                 onItemProgress = onItemProgress
             )
         } catch (nativeErr: Exception) {
@@ -500,6 +586,7 @@ class DownloadService : Service() {
                     batchLabel = batchLabel,
                     processId = processId,
                     savedSoFar = savedSoFar,
+                    archiveSkipped = archiveSkipped,
                     onItemProgress = onItemProgress
                 )
             } else {
@@ -522,6 +609,7 @@ class DownloadService : Service() {
         batchLabel: String,
         processId: String,
         @Suppress("UNUSED_PARAMETER") savedSoFar: AtomicInteger,
+        archiveSkipped: AtomicInteger,
         onItemProgress: (pct: Int, phase: String, speed: String) -> Unit
     ): List<File> {
         val request = YoutubeDLRequest(url).apply {
@@ -529,6 +617,9 @@ class DownloadService : Service() {
                 addOption("--yes-playlist")
                 addOption("--playlist-end", maxItems.coerceIn(1, MAX_BATCH_SIZE).toString())
                 addOption("--ignore-errors")
+                addOption("--download-archive", DownloadHistory.getArchiveFile(applicationContext).absolutePath)
+                addOption("--no-simulate")
+                addCommands(listOf("--print-to-file", "after_move:%(id)s|%(title)s", "${workDir.absolutePath}/meta.txt"))
             } else {
                 addOption("--no-playlist")
             }
@@ -582,8 +673,12 @@ class DownloadService : Service() {
         var totalPlaylistItems = 0
         var currentTrackMaxPct = 0
         var lastSpeed = ""
+        archiveSkipped.set(0)
 
         YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line ->
+            if (line.contains("has already been recorded in the archive", ignoreCase = true)) {
+                archiveSkipped.incrementAndGet()
+            }
             val match = PLAYLIST_ITEM_REGEX.find(line)
             if (match != null) {
                 val parsedItem = match.groupValues[1].toIntOrNull() ?: currentPlaylistItem
@@ -704,6 +799,23 @@ class DownloadService : Service() {
             runCatching { YoutubeDL.getInstance().destroyProcessById(pid) }
         }
         downloadJob?.cancel()
+    }
+
+    private fun syncPlaylistMetaFile(workDir: File) {
+        val metaFile = File(workDir, "meta.txt")
+        if (!metaFile.exists()) return
+        runCatching {
+            metaFile.readLines().forEach { line ->
+                val parts = line.split("|", limit = 2)
+                if (parts.size == 2) {
+                    val ytId = parts[0].trim()
+                    val title = parts[1].trim()
+                    if (ytId.isNotEmpty()) {
+                        DownloadHistory.recordYoutubeArchiveId(applicationContext, ytId, title)
+                    }
+                }
+            }
+        }
     }
 
     private fun findCompletedAudioFiles(workDir: File): List<File> {
