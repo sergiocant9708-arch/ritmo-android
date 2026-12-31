@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#55FFFFFF">
+    <item>
+        <layer-list>
+            <!-- Soft specular rim border -->
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#A855F7"
+                        android:endColor="#FF6BC2"
+                        android:startColor="#5CF0FF" />
+                    <corners android:radius="18dp" />
+                </shape>
+            </item>
+            <!-- Vibrant holographic cyan -> violet -> magenta core -->
+            <item
+                android:bottom="1.2dp"
+                android:left="1.2dp"
+                android:right="1.2dp"
+                android:top="1.2dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#7C3AED"
+                        android:endColor="#DB2777"
+                        android:startColor="#00B8D9" />
+                    <corners android:radius="16.8dp" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</ripple>

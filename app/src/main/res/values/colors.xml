@@ -1,47 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Noche de Navidad: deep midnight pine + champagne gold + velvety ruby -->
-    <color name="bg_canvas">#070C0A</color>
-    <color name="bg_nav">#0A120F</color>
-    <color name="bg_surface">#101A16</color>
-    <color name="bg_surface_elevated">#182721</color>
-    <color name="bg_input">#0B1310</color>
-    <color name="stroke_subtle">#23372E</color>
-    <color name="stroke_gold">#4A3B1B</color>
-    <color name="divider">#1B2A24</color>
+    <!-- Cyber Audio Deck: Deep cosmic obsidian + electric cyan + ultraviolet + neon magenta -->
+    <color name="bg_canvas">#04060E</color>
+    <color name="bg_nav">#070B18</color>
+    <color name="bg_surface">#0B1122</color>
+    <color name="bg_surface_elevated">#131C38</color>
+    <color name="bg_input">#060914</color>
+    <color name="stroke_subtle">#1E2E52</color>
+    <color name="stroke_cyan">#2A6488</color>
+    <color name="stroke_violet">#4C338A</color>
+    <color name="divider">#182442</color>
 
-    <!-- Emerald pine accent (success, switches, secondary highlights) -->
-    <color name="accent">#22C55E</color>
-    <color name="accent_bright">#4ADE80</color>
-    <color name="accent_dark">#15803D</color>
-    <color name="accent_soft">#12291D</color>
-    <color name="accent_stroke">#225438</color>
-    <color name="on_accent">#041E0E</color>
+    <!-- Primary Electric Cyan (energy, focus, live progress, active controls) -->
+    <color name="neon_cyan">#00E5FF</color>
+    <color name="neon_cyan_bright">#6EF0FF</color>
+    <color name="neon_cyan_soft">#0A2233</color>
+    <color name="neon_cyan_stroke">#1E5F7D</color>
+    <color name="on_cyan">#02141E</color>
 
-    <!-- Festive ruby / cranberry CTA -->
-    <color name="ruby">#E11D48</color>
-    <color name="ruby_dark">#BE123C</color>
-    <color name="ruby_soft">#2D1219</color>
-    <color name="ruby_stroke">#5C2230</color>
-    <color name="on_ruby">#FFF7F8</color>
+    <!-- Secondary Holographic Violet -->
+    <color name="neon_violet">#8B5CF6</color>
+    <color name="neon_violet_bright">#B394FF</color>
+    <color name="neon_violet_soft">#1B1438</color>
+    <color name="neon_violet_stroke">#493385</color>
 
-    <!-- Warm champagne gold -->
-    <color name="gold">#F5C451</color>
-    <color name="gold_soft">#292111</color>
-    <color name="gold_stroke">#5C481E</color>
+    <!-- Peak Neon Magenta (badges, CTA gradient, equalizer highlights) -->
+    <color name="neon_magenta">#EC4899</color>
+    <color name="neon_magenta_soft">#2B1126</color>
+    <color name="neon_magenta_stroke">#6E2356</color>
+    <color name="on_cta">#FFFFFF</color>
 
-    <!-- Crisp snow typography -->
-    <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#B1C2BA</color>
-    <color name="text_muted">#748B81</color>
+    <!-- Success Emerald -->
+    <color name="accent">#10B981</color>
+    <color name="accent_bright">#34D399</color>
+    <color name="accent_soft">#0A241E</color>
+    <color name="accent_stroke">#1C5E4A</color>
 
-    <color name="error_red">#FCA5A5</color>
-    <color name="error_bg">#2C1317</color>
-    <color name="error_stroke">#5C212A</color>
+    <!-- Crisp Ice Typography -->
+    <color name="text_primary">#F2F6FF</color>
+    <color name="text_secondary">#9EB2DA</color>
+    <color name="text_muted">#5F759E</color>
 
-    <color name="warning_amber">#FCD34D</color>
-    <color name="warning_bg">#292110</color>
-    <color name="warning_stroke">#59451C</color>
+    <!-- Feedback Banners -->
+    <color name="error_red">#FF7B9C</color>
+    <color name="error_bg">#250D1A</color>
+    <color name="error_stroke">#6E2040</color>
 
-    <color name="launcher_bg">#0C1712</color>
+    <color name="warning_amber">#FBBF24</color>
+    <color name="warning_bg">#241B0B</color>
+    <color name="warning_stroke">#5E4414</color>
+
+    <!-- Launcher Deep Void -->
+    <color name="launcher_bg">#050814</color>
 </resources>

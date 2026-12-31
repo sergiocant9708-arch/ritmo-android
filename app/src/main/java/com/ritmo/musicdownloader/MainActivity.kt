@@ -1,6 +1,8 @@
 package com.ritmo.musicdownloader
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
@@ -14,6 +16,7 @@ import android.provider.MediaStore
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,6 +67,7 @@ class MainActivity : AppCompatActivity() {
     private var isRepairing = false
     private var lastHandledFinishId = 0L
     private var lastObservedSavedCount = 0
+    private var livePulseAnimator: ObjectAnimator? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -106,13 +110,23 @@ class MainActivity : AppCompatActivity() {
 
         setupRecyclerView()
         setupBottomNav()
-        setupSnowToggle()
+        setupFxToggle()
         setupActions()
         observeDownloadService()
         requestNeededPermissions()
         handleShareIntent(intent)
         refreshTrackList()
         updateLinkCounter()
+
+        // Smooth futuristic entrance reveal
+        binding.downloadContent.alpha = 0f
+        binding.downloadContent.translationY = 18f * resources.displayMetrics.density
+        binding.downloadContent.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(420L)
+            .setInterpolator(DecelerateInterpolator(2.2f))
+            .start()
 
         // Pre-warm yt-dlp + ffmpeg + aria2c and refresh yt-dlp once per day
         lifecycleScope.launch {
@@ -151,13 +165,11 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNav.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_download -> {
-                    binding.pageDownload.visibility = View.VISIBLE
-                    binding.pageLibrary.visibility = View.GONE
+                    switchTabPage(show = binding.pageDownload, hide = binding.pageLibrary)
                     true
                 }
                 R.id.nav_library -> {
-                    binding.pageDownload.visibility = View.GONE
-                    binding.pageLibrary.visibility = View.VISIBLE
+                    switchTabPage(show = binding.pageLibrary, hide = binding.pageDownload)
                     refreshTrackList()
                     true
                 }
@@ -166,20 +178,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupSnowToggle() {
-        val prefs = getSharedPreferences("ritmo_prefs", Context.MODE_PRIVATE)
-        var snowOn = prefs.getBoolean("snow_enabled", true)
-        binding.snowfallView.setSnowEnabled(snowOn)
-        binding.btnToggleSnow.alpha = if (snowOn) 1f else 0.45f
+    private fun switchTabPage(show: View, hide: View) {
+        if (show.visibility == View.VISIBLE) return
+        hide.visibility = View.GONE
+        show.alpha = 0f
+        show.translationY = 12f * resources.displayMetrics.density
+        show.visibility = View.VISIBLE
+        show.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(240L)
+            .setInterpolator(DecelerateInterpolator(2f))
+            .start()
+    }
 
-        binding.btnToggleSnow.setOnClickListener {
-            snowOn = !snowOn
-            prefs.edit().putBoolean("snow_enabled", snowOn).apply()
-            binding.snowfallView.setSnowEnabled(snowOn)
-            binding.btnToggleSnow.alpha = if (snowOn) 1f else 0.45f
+    private fun setupFxToggle() {
+        val prefs = getSharedPreferences("ritmo_prefs", Context.MODE_PRIVATE)
+        var fxOn = prefs.getBoolean("cyber_fx_enabled", true)
+        binding.cyberAtmosphere.setFxEnabled(fxOn)
+        binding.btnToggleFx.alpha = if (fxOn) 1f else 0.42f
+
+        binding.btnToggleFx.setOnClickListener {
+            fxOn = !fxOn
+            prefs.edit().putBoolean("cyber_fx_enabled", fxOn).apply()
+            binding.cyberAtmosphere.setFxEnabled(fxOn)
+            binding.btnToggleFx.alpha = if (fxOn) 1f else 0.42f
             Toast.makeText(
                 this,
-                if (snowOn) "❄️ Nieve activada" else "Nieve desactivada",
+                if (fxOn) "✨ Efectos Cyber activados" else "Efectos Cyber desactivados",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -187,6 +213,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         autoDownloadHandler.removeCallbacks(autoDownloadRunnable)
+        livePulseAnimator?.cancel()
+        livePulseAnimator = null
         super.onDestroy()
     }
 
@@ -243,10 +271,13 @@ class MainActivity : AppCompatActivity() {
                     setBusyState(st.isRunning)
                     if (st.isRunning) {
                         if (st.progress >= 0) {
+                            val clamped = st.progress.coerceIn(0, 100)
                             binding.progressBar.isIndeterminate = false
-                            binding.progressBar.progress = st.progress.coerceIn(0, 100)
+                            binding.progressBar.progress = clamped
+                            binding.tvProgressPct.text = "$clamped%"
                         } else {
                             binding.progressBar.isIndeterminate = true
+                            binding.tvProgressPct.text = "•••"
                         }
                         if (st.statusText.isNotEmpty()) {
                             binding.tvStatus.text = st.statusText
@@ -299,7 +330,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvLinkCount.text = "$displayCount / $MAX_BATCH_SIZE"
         val colorRes = when {
             count > MAX_BATCH_SIZE -> R.color.warning_amber
-            count > 0 -> R.color.gold
+            count > 0 -> R.color.neon_cyan_bright
             else -> R.color.text_muted
         }
         binding.tvLinkCount.setTextColor(ContextCompat.getColor(this, colorRes))
@@ -527,10 +558,16 @@ class MainActivity : AppCompatActivity() {
         isUpdatingEngine = true
         binding.btnUpdateEngine.isEnabled = false
         binding.btnDownload.isEnabled = false
+        binding.btnDownloadContainer.alpha = 0.55f
         binding.progressContainer.visibility = View.VISIBLE
         binding.btnCancel.visibility = View.GONE
+        binding.tvTelemetryLabel.text = "ACTUALIZANDO MOTOR"
+        binding.tvProgressPct.text = "•••"
         binding.progressBar.isIndeterminate = true
         binding.tvStatus.text = "Buscando actualización de yt-dlp…"
+        binding.spectrumWave.setActive(true)
+        binding.cyberAtmosphere.setBoostActive(true)
+        setLiveDotPulsing(true)
         hideBanner()
 
         lifecycleScope.launch {
@@ -553,9 +590,14 @@ class MainActivity : AppCompatActivity() {
             } finally {
                 isUpdatingEngine = false
                 binding.progressContainer.visibility = View.GONE
+                binding.tvTelemetryLabel.text = "MOTOR TURBO ACTIVO"
                 binding.btnCancel.visibility = View.VISIBLE
                 binding.btnUpdateEngine.isEnabled = true
                 binding.btnDownload.isEnabled = true
+                binding.btnDownloadContainer.alpha = 1f
+                binding.spectrumWave.setActive(false)
+                binding.cyberAtmosphere.setBoostActive(false)
+                setLiveDotPulsing(false)
             }
         }
     }
@@ -660,8 +702,8 @@ class MainActivity : AppCompatActivity() {
             } else {
                 badge.isVisible = true
                 badge.number = tracks.size
-                badge.backgroundColor = ContextCompat.getColor(this@MainActivity, R.color.ruby)
-                badge.badgeTextColor = ContextCompat.getColor(this@MainActivity, R.color.on_ruby)
+                badge.backgroundColor = ContextCompat.getColor(this@MainActivity, R.color.neon_magenta)
+                badge.badgeTextColor = ContextCompat.getColor(this@MainActivity, R.color.on_cta)
             }
 
             applySearchFilter()
@@ -751,6 +793,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setBusyState(busy: Boolean) {
         binding.btnDownload.isEnabled = !busy
+        binding.btnDownloadContainer.alpha = if (busy) 0.55f else 1f
         binding.btnUpdateEngine.isEnabled = !busy
         binding.btnPaste.isEnabled = true
         binding.btnClear.isEnabled = true
@@ -758,6 +801,26 @@ class MainActivity : AppCompatActivity() {
         binding.switchMetadata.isEnabled = !busy
         binding.progressContainer.visibility = if (busy) View.VISIBLE else View.GONE
         binding.btnCancel.visibility = if (busy) View.VISIBLE else View.GONE
+        binding.spectrumWave.setActive(busy)
+        binding.cyberAtmosphere.setBoostActive(busy)
+        setLiveDotPulsing(busy)
+    }
+
+    private fun setLiveDotPulsing(active: Boolean) {
+        if (active) {
+            if (livePulseAnimator?.isRunning != true) {
+                livePulseAnimator = ObjectAnimator.ofFloat(binding.dotLivePulse, View.ALPHA, 1f, 0.25f).apply {
+                    duration = 700L
+                    repeatMode = ValueAnimator.REVERSE
+                    repeatCount = ValueAnimator.INFINITE
+                    start()
+                }
+            }
+        } else {
+            livePulseAnimator?.cancel()
+            livePulseAnimator = null
+            binding.dotLivePulse.alpha = 1f
+        }
     }
 
     private fun showBanner(message: String, isError: Boolean) {

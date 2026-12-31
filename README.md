@@ -18,8 +18,8 @@ Ve a la sección **[Releases](https://github.com/sergiocant9708-arch/ritmo-andro
 4. Abre **Ritmo**, pega enlaces (hasta 30) o una playlist, o usa **Compartir → Ritmo** desde YouTube / YouTube Music.
 
 ## Características
+- **Interfaz Futurista — Cyber Edition (`v1.7.0`):** paleta obsidiana cósmica + cian eléctrico + ultravioleta + magenta neón, tarjetas glassmórficas con bordes degradados, **onda de espectro holográfica en vivo** (reacciona a descargas activas), **atmósfera animada con retícula synth-horizon y partículas** (botón ✨ para activar/desactivar), telemetría de porcentaje en vivo, botón principal degradado e ícono orbital neón.
 - **Descarga automática y sin duplicados (`v1.6.0`):** al pegar, compartir o escribir un enlace empieza a descargar solo (y encola nuevos enlaces si hay una descarga activa); si repites una canción te avisa que ya se descargó y bloquea la descarga.
-- **Edición Navidad (`v1.5.0`):** paleta *Noche de Navidad* (pino oscuro, dorado champán y rojo rubí), guirnalda de luces parpadeantes, **nieve animada con botón ❄️** e ícono de esfera navideña.
 - **Descargas de alta velocidad:** motor **`aria2c` (16 conexiones paralelas)** + `WifiLock` de baja latencia + lotes de 2 canciones en paralelo + velocidad en vivo (`MiB/s`) y fallback automático al descargador nativo.
 - **Auto-actualización de `yt-dlp`:** se refresca automáticamente cada 24 h en segundo plano para evitar el límite de velocidad (~50 KB/s) de YouTube.
 - **Diseño estudio oscuro en 2 pestañas:** **Descargar** y **Biblioteca** (con contador en vivo).

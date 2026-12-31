@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ritmo</string>
-    <string name="subtitle">Descarga automática · Sin duplicados ni límites</string>
+    <string name="app_name_upper">RITMO</string>
+    <string name="subtitle">Motor Turbo · Descarga automática sin duplicados</string>
     <string name="hint_url">Pega o comparte un enlace y empezará a descargar solo…</string>
     <string name="hint_search">Buscar canción, artista o álbum…</string>
     <string name="btn_paste">Pegar</string>
     <string name="btn_clear">Limpiar</string>
-    <string name="label_links">ENLACES O PLAYLIST</string>
-    <string name="label_format">CALIDAD DE AUDIO</string>
+    <string name="label_links">ENTRADA DE ENLACES · PLAYLIST</string>
+    <string name="label_format">RESOLUCIÓN DE AUDIO</string>
     <string name="fmt_mp3_320">MP3 320</string>
     <string name="fmt_mp3_192">MP3 192</string>
     <string name="fmt_m4a">M4A orig.</string>
@@ -17,17 +18,18 @@
     <string name="opt_metadata_desc">Asigna un álbum único para no mezclar portadas</string>
     <string name="btn_download">Descargar música</string>
     <string name="btn_cancel">Cancelar descarga</string>
-    <string name="btn_update_engine">Actualizar</string>
+    <string name="btn_update_engine">Motor</string>
     <string name="btn_repair">Reparar carátulas</string>
     <string name="btn_play">Reproducir</string>
     <string name="btn_more">Más opciones</string>
-    <string name="btn_snow">Alternar nieve</string>
+    <string name="btn_fx">Alternar efectos</string>
     <string name="tab_download">Descargar</string>
     <string name="tab_library">Biblioteca</string>
-    <string name="bg_hint">Sigue descargando a máxima velocidad en segundo plano</string>
-    <string name="empty_tracks">Tu biblioteca está vacía.\nDescarga tus canciones navideñas desde Descargar.</string>
+    <string name="tab_library_upper">BIBLIOTECA</string>
+    <string name="bg_hint">Procesando a máxima velocidad en segundo plano</string>
+    <string name="empty_tracks">Tu biblioteca está vacía.\nDescarga tu música desde Descargar.</string>
     <string name="empty_search">No se encontraron canciones para esa búsqueda.</string>
-    <string name="footer_info">Edición Navidad · Música/Ritmo · Sin límite de uso</string>
+    <string name="footer_info">ARIA2C 16X · MÚSICA/RITMO · SIN LÍMITES</string>
     <string name="action_play">Reproducir</string>
     <string name="action_share">Compartir</string>
     <string name="action_delete">Eliminar</string>

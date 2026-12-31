@@ -891,7 +891,8 @@ class DownloadService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_PROGRESS_ID)
             .setSmallIcon(R.drawable.ic_music_note)
-            .setContentTitle("Ritmo · Descargando música")
+            .setColor(0xFF00E5FF.toInt())
+            .setContentTitle("⚡ Ritmo · Descargando audio")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
@@ -914,9 +915,10 @@ class DownloadService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (isError) "Ritmo · Error en la descarga" else "Ritmo · 🎁 Descarga completada"
+        val title = if (isError) "Ritmo · Error en la descarga" else "✨ Ritmo · Descarga completada"
         val notification = NotificationCompat.Builder(this, CHANNEL_DONE_ID)
             .setSmallIcon(R.drawable.ic_music_note)
+            .setColor(if (isError) 0xFFEC4899.toInt() else 0xFF00E5FF.toInt())
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))

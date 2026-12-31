@@ -115,6 +115,7 @@ class TrackAdapter(
         }
 
         private fun showCover(bitmap: Bitmap) {
+            binding.ivCover.imageTintList = null
             binding.ivCover.setPadding(0, 0, 0, 0)
             binding.ivCover.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             binding.ivCover.setImageBitmap(bitmap)
@@ -122,6 +123,10 @@ class TrackAdapter(
 
         private fun showPlaceholder() {
             val pad = (14 * binding.root.resources.displayMetrics.density).toInt()
+            binding.ivCover.imageTintList = androidx.core.content.ContextCompat.getColorStateList(
+                binding.root.context,
+                R.color.neon_cyan_bright
+            )
             binding.ivCover.setPadding(pad, pad, pad, pad)
             binding.ivCover.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
             binding.ivCover.setImageResource(R.drawable.ic_music_note)
